@@ -63,7 +63,7 @@ export function DensityEditor({ cargo: c, onChange, view, standard, notes = [] }
           unit={view.value < 2 ? t('gcm3') : t('kgm3')}
           invalid={c.density.trim() !== '' && !view.valueOk}
         />
-        {withT && <Field size="lg" label={t('tShort')} value={c.densT} onChange={(densT) => onChange({ densT })} invalid={!view.tOk} />}
+        {withT && <Field signed size="lg" label={t('tShort')} value={c.densT} onChange={(densT) => onChange({ densT })} invalid={!view.tOk} />}
       </div>
       {c.source === 'hydro' && (
         <Field

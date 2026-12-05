@@ -7,7 +7,7 @@
 import type { Densities, Standard } from '../core/calc';
 import type { Op, ShipTankDef, StageEval, TankReading } from '../core/ship';
 import { averageUllage, shipShore, tankCode, transferred } from '../core/ship';
-import { LT_PER_MT } from '../core/units';
+import { airDeduction, LT_PER_MT, round } from '../core/units';
 import { makeST, noteText } from '../ship/strings';
 import { buildXlsx, colName } from './xlsx';
 import type { Cell, SheetSpec, StyleKey } from './xlsx';
@@ -61,6 +61,14 @@ const STD_CMP: Record<Standard, string> = {
   gost85: 'GOST 3900-85 (γ table, ρ20)',
 };
 
+/** How the figures were worked out, for the last line of the report; `ded` is the air-buoyancy deduction, kg/m³. */
+const METHOD: Record<Standard, (ded: string) => string> = {
+  api2004: (ded) => `VCF rounded to 5 decimals (API MPMS 11.1 Add. 2) · MT in air = GSV × (ρ15 − ${ded} kg/m³)`,
+  astm1980: (ded) => `VCF rounded to 5 decimals · MT in air = GSV × (ρ15 − ${ded} kg/m³)`,
+  gost85: (ded) =>
+    `ρt = ρ20 − γ·(t − 20), rounded to 0.0001 g/cm³; MT in vacuum = GOV × ρt · MT in air = MT in vacuum × (ρ15 − ${ded}) / ρ15`,
+};
+
 const fin = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : x);
 
 export function reportFileName(vessel: string, date: string) {
@@ -72,10 +80,49 @@ export function reportFileName(vessel: string, date: string) {
   return `ULLAGE_${clean(vessel) || 'VESSEL'}_${clean(date) || 'REPORT'}.xlsx`;
 }
 
+/** What the two gaugings are called: OBQ / Final when loading, Initial / ROB when discharging. */
+export const stageNames = (op: Op) => (op === 'load' ? { initial: 'OBQ', final: 'Final' } : { initial: 'Initial', final: 'ROB' });
+
+const MAX_CODES = 14;
+
+/**
+ * Remarks about what was not gauged. `strong` ones change how the figures must be read
+ * (tanks left out of the totals, no discharged quantity) and are printed in bold.
+ */
+export function coverageRemarks(inp: ReportInput): { text: string; strong: boolean }[] {
+  const names = stageNames(inp.op);
+  const out: { text: string; strong: boolean }[] = [];
+  const untouched = (ev: StageEval) => inp.defs.filter((d) => !ev.tanks[d.id]?.touched).map(tankCode);
+  const left = (stage: string, codes: string[]) => ({
+    text:
+      `${stage}: ${codes.length} ${codes.length === 1 ? 'tank' : 'tanks'} not gauged — not included in the totals: ` +
+      `${codes.slice(0, MAX_CODES).join(', ')}${codes.length > MAX_CODES ? ', …' : ''}.`,
+    strong: true,
+  });
+  const ini = untouched(inp.initial);
+  if (inp.initial.measured === 0) {
+    out.push(
+      inp.op === 'load'
+        ? { text: 'OBQ not gauged — taken as nil.', strong: false }
+        : { text: 'Initial (before discharge) not gauged — quantity discharged not calculated.', strong: true },
+    );
+  } else if (ini.length) out.push(left(names.initial, ini));
+  const fin = untouched(inp.final);
+  if (fin.length) out.push(left(names.final, fin));
+  return out;
+}
+
 export function buildReportSheet(inp: ReportInput): SheetSpec {
   const { meta, op, standard: std, dens } = inp;
   const en = makeST('en');
   const load = op === 'load';
+  const names = stageNames(op);
+  // ГОСТ 3900-85 works at 20 °C: its volume is V20 and its mass comes from ρt, not from a GSV at 15 °C.
+  const gostStd = std === 'gost85';
+  const baseT = gostStd ? 20 : 15;
+  const atBase = gostStd ? '' : ' @ 15°C';
+  /** No quantity before discharge: nothing can be said about what was discharged. */
+  const noInitial = !load && inp.initial.measured === 0;
   const rows: (Cell | null)[][] = [];
   const merges: string[] = [];
   const heights: Record<number, number> = {};
@@ -91,7 +138,8 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
   const rho20 = std === 'gost85' ? (dens.gost85.rho20 ?? dens.api.rho20) : dens.api.rho20;
   const init = inp.initial.results?.[std];
   const final = inp.final.results?.[std];
-  const obqName = load ? 'OBQ' : 'ROB';
+  /** Column title of the first gauging. */
+  const iniCol = load ? 'OBQ' : 'Before disch.';
 
   /* ---------------- title */
   put(0, 0, `ULLAGE REPORT — ${load ? 'LOADING' : 'DISCHARGE'}`, 'title');
@@ -104,7 +152,7 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
   const L = [
     ['DENS VAC @ 15°C, kg/m³', rho15, 'v1'],
     ['DENS VAC @ 20°C, kg/m³', rho20, 'v1'],
-    ['DENS AIR @ 15°C, kg/m³', rho15 - (rho15 < 996.6 ? 1.1 : 1.0), 'v1'],
+    ['DENS AIR @ 15°C, kg/m³', rho15 - airDeduction(rho15), 'v1'],
     ['API @ 60°F', dens.api.apiGravity, 'v2'],
   ] as const;
   L.forEach(([k, v, s], i) => {
@@ -166,9 +214,9 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
     ['G.O.V.', 'm³'],
     ['Temp', '°C'],
     ['V.C.F.', STD_SHORT[std]],
-    ['G.S.V.', 'm³ @ 15°C'],
-    [obqName, 'GOV m³'],
-    [obqName, 'GSV m³'],
+    ['G.S.V.', `m³ @ ${baseT}°C`],
+    [iniCol, 'GOV m³'],
+    [iniCol, 'GSV m³'],
     [load ? 'GSV loaded' : 'GSV discharged', 'm³'],
   ];
   head.forEach(([a, b], c) => {
@@ -188,7 +236,8 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
     const obqGov = evI?.ready ? (evI.gov ?? 0) : 0;
     const obqGsv = resI?.gsv ?? 0;
     const gsv = ev?.ready ? (res?.gsv ?? null) : null;
-    const net = gsv === null ? null : load ? gsv - obqGsv : obqGsv - gsv;
+    // Loading: an OBQ that was not gauged is nil. Discharge: no figure for a tank not gauged beforehand.
+    const net = gsv === null ? null : load ? gsv - obqGsv : evI?.ready ? obqGsv - gsv : null;
     put(r, 0, tankCode(d), 'cellBold');
     if (rd && !rd.empty) {
       put(r, 1, rd.orh, 'n3');
@@ -240,7 +289,7 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
   const qBblStd: Standard = std === 'gost85' ? 'api2004' : std;
   const bblI = inp.initial.results?.[qBblStd].totals.bbl60 ?? null;
   const bblF = inp.final.results?.[qBblStd].totals.bbl60 ?? null;
-  const bbl = bblI !== null && bblF !== null ? (load ? bblF - bblI : bblI - bblF) : null;
+  const bbl = !noInitial && bblI !== null && bblF !== null ? (load ? bblF - bblI : bblI - bblF) : null;
   const gost = transferred(op, inp.initial, inp.final, 'gost85').mtVac;
   const vef = Number.isFinite(inp.vef) && inp.vef > 0 ? inp.vef : null;
   const wv = (x: number | null) => (x === null || vef === null ? null : x / vef);
@@ -252,8 +301,12 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
     ['T.O.V., m³', sum.tov, 't3'],
     ['Free water, m³', sum.fw, 't3'],
     ['G.O.V. @ observed temp., m³', sum.gov, 't3'],
-    [`G.S.V. @ 15°C incl. ${obqName}, m³`, final?.totals.gsv ?? null, 't3'],
-    [`${obqName} G.S.V. @ 15°C, m³`, init?.totals.gsv ?? null, 't3'],
+    [load ? `G.S.V. @ ${baseT}°C incl. OBQ, m³` : `G.S.V. @ ${baseT}°C (ROB), m³`, final?.totals.gsv ?? null, 't3'],
+    [
+      load ? `OBQ G.S.V. @ ${baseT}°C, m³` : `G.S.V. @ ${baseT}°C before discharge, m³`,
+      noInitial ? null : (init?.totals.gsv ?? null),
+      't3',
+    ],
     ['Average temperature, °C', avgT, 't2'],
   ];
   left.forEach(([k, v, s], i) => {
@@ -269,11 +322,11 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
   merge(Q0, 13, Q0, 14);
   put(Q0, 15, 'With VEF', 'head');
   const right: [string, number | null, StyleKey][] = [
-    ['Gross standard weight, MT in air @ 15°C', q.mtAir, 'n3'],
-    ['Gross standard weight, MT in vacuum @ 15°C', q.mtVac, 'n3'],
+    [`Gross standard weight, MT in air${atBase}`, q.mtAir, 'n3'],
+    [`Gross standard weight, MT in vacuum${atBase}`, q.mtVac, 'n3'],
     ['Long tons (in air)', q.mtAir === null ? null : q.mtAir * LT_PER_MT, 'n3'],
     ['Barrels @ 60°F', bbl, 'n1'],
-    ['G.S.V. @ 15°C, m³', q.gsv, 'n3'],
+    [`G.S.V. @ ${baseT}°C, m³`, q.gsv, 'n3'],
     ['GOST 3900-85 weight, MT in vacuum (ρ20)', gost, 'n3'],
   ];
   right.forEach(([k, v, s], i) => {
@@ -328,7 +381,8 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
   rS += 6;
 
   /* ---------------- notes */
-  const notes: string[] = [];
+  const coverage = coverageRemarks(inp);
+  const notes: { text: string; strong: boolean }[] = coverage.filter((c) => c.strong);
   for (const [sid, ev] of [
     ['initial', inp.initial],
     ['final', inp.final],
@@ -336,14 +390,14 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
     for (const d of inp.defs) {
       const t = ev.tanks[d.id];
       if (!t?.touched) continue;
-      for (const n of t.notes) notes.push(`${sid === 'initial' ? obqName : 'Final'} ${tankCode(d)}: ${noteText(en, n)}`);
+      for (const n of t.notes) notes.push({ text: `${names[sid]} ${tankCode(d)}: ${noteText(en, n)}`, strong: false });
     }
   }
-  if (inp.initial.measured === 0) notes.push(`${obqName} not gauged — taken as nil.`);
+  notes.push(...coverage.filter((c) => !c.strong));
   put(rS, 0, 'REMARKS', 'sub');
-  const remarks = notes.length ? notes : ['No remarks.'];
+  const remarks = notes.length ? notes : [{ text: 'No remarks.', strong: false }];
   remarks.forEach((n, i) => {
-    put(rS + 1 + i, 0, n, 'note');
+    put(rS + 1 + i, 0, n.text, n.strong ? 'bold' : 'note');
     merge(rS + 1 + i, 0, rS + 1 + i, 15);
   });
   rS += remarks.length + 2;
@@ -369,8 +423,8 @@ export function buildReportSheet(inp: ReportInput): SheetSpec {
   put(
     rS,
     0,
-    `Calculated with CalcOil · ${STD_NAME[std]} · VCF rounded to 5 decimals (API MPMS 11.1 Add. 2) · ` +
-      `MT in air = GSV × (ρ15 − 1.1 kg/m³) · 1 LT = 1016.0469 kg · 1 bbl = 0.158987 m³ · ` +
+    `Calculated with CalcOil · ${STD_NAME[std]} · ${METHOD[std](airDeduction(rho15).toFixed(1))} · ` +
+      `1 LT = 1016.0469 kg · 1 bbl = 0.158987 m³ · ` +
       `${ts.getFullYear()}-${pad(ts.getMonth() + 1)}-${pad(ts.getDate())} ${pad(ts.getHours())}:${pad(ts.getMinutes())}`,
     'note',
   );
@@ -392,18 +446,24 @@ export function buildReport(inp: ReportInput): Uint8Array {
 /** A few lines for the e-mail body. */
 export function reportSummary(inp: ReportInput): string {
   const q = transferred(inp.op, inp.initial, inp.final, inp.standard);
-  const n = (x: number | null, d = 3) => (x === null ? '—' : x.toFixed(d));
+  const n = (x: number | null, d = 3) => (x === null ? '—' : round(x, d).toFixed(d));
   const ss = shipShore(inp.blMass === 'vac' ? q.mtVac : q.mtAir, inp.bl, inp.vef);
   const verb = inp.op === 'load' ? 'loaded' : 'discharged';
+  const gostStd = inp.standard === 'gost85';
+  const atBase = gostStd ? '' : ' @ 15°C';
   return [
     `Ullage report — ${inp.vessel}${inp.meta.grade ? `, ${inp.meta.grade}` : ''}, ${inp.meta.date}`,
     `${inp.meta.location}${inp.meta.berth ? `, berth ${inp.meta.berth}` : ''}`,
     '',
     `Quantity ${verb} (${STD_SHORT[inp.standard]}):`,
-    `  MT in air @ 15°C: ${n(q.mtAir)}`,
-    `  MT in vacuum @ 15°C: ${n(q.mtVac)}`,
-    `  GSV @ 15°C, m³: ${n(q.gsv)}`,
+    `  MT in air${atBase}: ${n(q.mtAir)}`,
+    `  MT in vacuum${atBase}: ${n(q.mtVac)}`,
+    `  GSV @ ${gostStd ? 20 : 15}°C, m³: ${n(q.gsv)}`,
     ss.ratio !== null ? `  Ship / B/L: ${n(ss.ratio, 5)} (B/L ${n(inp.bl)} MT in ${inp.blMass === 'vac' ? 'vacuum' : 'air'})` : '',
+    '',
+    ...coverageRemarks(inp)
+      .filter((c) => c.strong)
+      .map((c) => `Note. ${c.text}`),
     '',
     'Full report attached (Excel).',
   ]

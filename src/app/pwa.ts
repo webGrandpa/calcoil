@@ -43,18 +43,19 @@ export function startPwa() {
       reg = r;
       if (!r) return;
       lastCheck = Date.now();
-      window.setInterval(() => check(), HOUR);
+      window.setInterval(() => void check(), HOUR);
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') check();
+        if (document.visibilityState === 'visible') void check();
       });
-      window.addEventListener('online', () => check());
+      window.addEventListener('online', () => void check());
     },
   });
 }
 
 /** Switch to the waiting version and reload. Inputs are already saved on every keystroke. */
 export function applyUpdate() {
-  if (apply) apply(true);
+  // If the switch itself fails, a plain reload still picks the new version up on the next start.
+  if (apply) apply(true).catch(() => location.reload());
   else location.reload();
 }
 

@@ -5,8 +5,23 @@ import { deriveJob, tankState } from './derive';
 import { reportInputOf } from './report';
 import { href, parent, parse } from './router';
 import type { Route } from './router';
-import { defaultSettings, emptyReading, migrate, newJob } from './store';
+import {
+  defaultSettings,
+  emptyReading,
+  jobTanks,
+  loadStore,
+  migrate,
+  newJob,
+  normalizeStore,
+  parseBackup,
+  relayoutVessel,
+  saveStore,
+  storeFromText,
+  STORE_KEY,
+  UNREADABLE_KEY,
+} from './store';
 import type { Job, Vessel } from './store';
+import { tankCode } from '../core/ship';
 
 describe('router', () => {
   const routes: Route[] = [
@@ -29,6 +44,9 @@ describe('router', () => {
   it('falls back to the job list on anything unknown', () => {
     expect(parse('')).toEqual({ name: 'jobs' });
     expect(parse('#/nope/x')).toEqual({ name: 'jobs' });
+  });
+  it('survives a broken escape in the address', () => {
+    expect(parse('#/job/%E0%A4%A')).toEqual({ name: 'job', id: '%E0%A4%A' });
   });
   it('walks up one level', () => {
     expect(parent({ name: 'tank', id: 'a', stage: 'final', tank: 't' })).toEqual({ name: 'stage', id: 'a', stage: 'final' });
@@ -109,6 +127,42 @@ describe('deriveJob', () => {
     expect(v.bl).toBeCloseTo(one(5000) - one(2800), 6);
   });
 
+  it('gives no B/L until every shore tank has both gaugings', () => {
+    const j = loadedJob();
+    // "After" not typed yet: the whole tank must not be shown as delivered.
+    j.shore = [{ id: 'r1', name: 'T-1', before: { tov: '5000', water: '0', t: '20' }, after: { tov: '', water: '', t: '' } }];
+    let v = deriveJob(j, vessel);
+    expect(v.shore.complete).toBe(false);
+    expect(v.bl).toBeNull();
+    expect(v.compare.ratio).toBeNull();
+    expect(v.steps.shore).toBe('part');
+    // A tank just added, nothing typed.
+    j.shore = [{ id: 'r1', name: '', before: { tov: '', water: '', t: '' }, after: { tov: '', water: '', t: '' } }];
+    v = deriveJob(j, vessel);
+    expect(v.bl).toBeNull();
+    expect(v.steps.shore).toBe('part');
+    // A tank emptied completely is typed as 0 and needs no temperature.
+    j.shore = [{ id: 'r1', name: 'T-1', before: { tov: '5000', water: '', t: '20' }, after: { tov: '0', water: '', t: '' } }];
+    v = deriveJob(j, vessel);
+    expect(v.shore.complete).toBe(true);
+    expect(v.bl).toBeGreaterThan(4000);
+    expect(v.steps.shore).toBe('done');
+  });
+
+  it('discharge: no figure until the quantity before discharge is gauged', () => {
+    const j = { ...loadedJob(), op: 'discharge' as const };
+    j.ship.initial.readings = {};
+    let v = deriveJob(j, vessel);
+    expect(v.shipReady).toBe(false);
+    expect(v.ship.api2004.mtAir).toBeNull();
+    // Before: 1000 + 1200 m³ (the "final" readings of loadedJob); after: both tanks dry.
+    j.ship.initial.readings = j.ship.final.readings;
+    j.ship.final.readings = { p: { ...emptyReading(), empty: true }, s: { ...emptyReading(), empty: true } };
+    v = deriveJob(j, vessel);
+    expect(v.shipReady).toBe(true);
+    expect(v.ship.api2004.mtAir).toBeGreaterThan(1800);
+  });
+
   it('builds the Excel report from a job', () => {
     const j = loadedJob();
     const v = deriveJob(j, vessel);
@@ -117,6 +171,156 @@ describe('deriveJob', () => {
     const bytes = buildReport(inp!);
     expect(bytes[0]).toBe(0x50); // PK — a zip container
     expect(bytes.length).toBeGreaterThan(3000);
+  });
+});
+
+describe('vessel layout', () => {
+  const big: Vessel = {
+    id: 'v',
+    name: 'SIX TANKS',
+    imo: '',
+    pairs: 3,
+    centre: false,
+    slops: true,
+    tanks: [
+      ...[1, 2, 3].flatMap((row) => (['P', 'S'] as const).map((side) => ({ id: `${row}${side}`, row, side, slop: false, rh: '15.000' }))),
+      { id: 'sp', row: 4, side: 'P', slop: true, rh: '9.500' },
+      { id: 'ss', row: 4, side: 'S', slop: true, rh: '9.500' },
+    ],
+  };
+  const full = (tov: string) => ({ ...emptyReading(), ull: ['2.000', '2.000'], tovMode: 'direct' as const, tov, temps: ['20'] });
+  const finished = (): Job => {
+    const j = newJob('v', defaultSettings(), { op: 'load', mass: 'air', standard: 'api2004' });
+    j.cargo = { ...j.cargo, source: 'lab15', density: '840.6' };
+    for (const t of big.tanks) {
+      j.ship.initial.readings[t.id] = { ...emptyReading(), empty: true };
+      j.ship.final.readings[t.id] = full('1000');
+    }
+    return j;
+  };
+
+  it('a finished job keeps its total when a row is taken out of the vessel', () => {
+    const j = finished();
+    const before = deriveJob(j, big);
+    const less = relayoutVessel(big, { pairs: 2 }, [j]);
+    expect(less.tanks.map(tankCode)).toEqual(['1P', '1S', '2P', '2S', 'SLOP P', 'SLOP S']);
+    expect(less.removed?.map(tankCode)).toEqual(['3P', '3S']);
+    const after = deriveJob(j, less);
+    expect(after.ship.api2004.mtAir).toBeCloseTo(before.ship.api2004.mtAir as number, 9);
+    expect(after.steps.final).toBe('done');
+    // The job lists the tanks it gauged in plan order, slops after the last row it knows.
+    expect(jobTanks(j, less).map((d) => `${tankCode(d)}@${d.row}`)).toEqual(['1P@1', '1S@1', '2P@2', '2S@2', '3P@3', '3S@3', 'SLOP P@4', 'SLOP S@4']);
+    // A new job on the same vessel sees the new layout only.
+    const fresh = newJob('v', defaultSettings());
+    expect(jobTanks(fresh, less).map(tankCode)).toEqual(['1P', '1S', '2P', '2S', 'SLOP P', 'SLOP S']);
+  });
+
+  it('putting the row back restores the same tanks, with their reference heights', () => {
+    const j = finished();
+    const less = relayoutVessel(big, { pairs: 2 }, [j]);
+    const back = relayoutVessel(less, { pairs: 3 }, [j]);
+    expect(back.tanks).toEqual(big.tanks);
+    expect(back.removed).toBeUndefined();
+  });
+
+  it('adding a pair moves the slop tanks aft; tanks nobody used are not kept', () => {
+    const more = relayoutVessel(big, { pairs: 4 }, []);
+    expect(more.tanks.filter((d) => d.slop).map((d) => d.row)).toEqual([5, 5]);
+    expect(new Set(more.tanks.map((d) => `${d.row}${d.side}`)).size).toBe(more.tanks.length);
+    // 4P/4S were just created: no reference height, no gaugings, so removing them leaves nothing behind.
+    expect(relayoutVessel(more, { pairs: 3 }, []).removed).toBeUndefined();
+  });
+});
+
+describe('stored data', () => {
+  const stub = (mem: Map<string, string>) =>
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+    });
+
+  it('fills in what an older or hand-edited record lacks, so every screen can open it', () => {
+    const s = normalizeStore({
+      v: 2,
+      vessels: [vessel, { name: 'no id' }, null],
+      jobs: [
+        { id: 'j', vesselId: 'v', op: 'discharge', cargo: { density: 840.6 }, ship: { final: { readings: { p: { tov: 1000, tovMode: 'direct', temps: [20] } } } } },
+        { vesselId: 'v' },
+        'junk',
+      ],
+    });
+    expect(s.vessels).toHaveLength(1);
+    expect(s.jobs).toHaveLength(1);
+    const j = s.jobs[0];
+    expect(j.shore).toEqual([]);
+    expect(j.cargo.density).toBe('840.6');
+    expect(j.ship.final.readings.p).toMatchObject({ tov: '1000', temps: ['20'], ull: ['', ''], empty: false });
+    expect(j.report.location).toBe(defaultSettings().report.location);
+    const v = deriveJob(j, s.vessels[0]); // threw "Cannot read properties of undefined" before
+    expect(v.final.measured).toBe(1);
+    // A sound store comes through unchanged.
+    const sound = { v: 2 as const, vessels: [vessel], jobs: [loadedJob()], settings: defaultSettings(), calc: s.calc };
+    expect(normalizeStore(JSON.parse(JSON.stringify(sound)))).toEqual(sound);
+  });
+
+  it('repairs slop tanks saved in the same row as a numbered pair', () => {
+    const tanks = [
+      { id: 'a', row: 1, side: 'P', slop: false, rh: '' },
+      { id: 'b', row: 1, side: 'S', slop: false, rh: '' },
+      { id: 'c', row: 2, side: 'P', slop: false, rh: '' },
+      { id: 'd', row: 2, side: 'S', slop: false, rh: '' },
+      { id: 'e', row: 2, side: 'P', slop: true, rh: '' },
+      { id: 'f', row: 2, side: 'S', slop: true, rh: '' },
+    ];
+    const s = normalizeStore({ v: 2, vessels: [{ id: 'v', name: 'X', pairs: 2, centre: false, slops: true, tanks }], jobs: [] });
+    expect(s.vessels[0].tanks.filter((d) => d.slop).map((d) => d.row)).toEqual([3, 3]);
+  });
+
+  it('keeps text it cannot read instead of overwriting it', () => {
+    const mem = new Map<string, string>([[STORE_KEY, '{"v":2,"vessels":[{"id":"v"']]);
+    stub(mem);
+    const s = loadStore();
+    expect(s.vessels).toEqual([]);
+    expect(saveStore(s)).toBe(true); // what the app does right after loading
+    expect(mem.get(UNREADABLE_KEY)).toBe('{"v":2,"vessels":[{"id":"v"');
+    vi.unstubAllGlobals();
+  });
+
+  it('reads what another window of the app saved, and ignores text that is not a store', () => {
+    const mem = new Map<string, string>();
+    stub(mem);
+    const mine = normalizeStore({ v: 2, vessels: [{ id: 'v', name: 'MT A', pairs: 2, centre: false, slops: true }], jobs: [] });
+    expect(saveStore(mine)).toBe(true);
+    const text = mem.get(STORE_KEY)!;
+    const theirs = storeFromText(text)!;
+    expect(theirs.vessels[0].name).toBe('MT A');
+    // read and written again it is the same text, so two windows do not keep answering each other
+    expect(JSON.stringify(theirs)).toBe(text);
+    expect(storeFromText('{"v":2,"vessels":[{"id"')).toBeNull();
+    expect(storeFromText('[1,2]')).toBeNull();
+    expect(storeFromText(null)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('reports a save the phone refused', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    });
+    expect(saveStore(normalizeStore({}))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('reads a backup file and refuses anything else', () => {
+    const file = JSON.stringify({ v: 2, vessels: [vessel], jobs: [loadedJob()], settings: defaultSettings() });
+    const s = parseBackup(file);
+    expect(s.vessels[0].name).toBe('TEST TANKER');
+    expect(s.jobs).toHaveLength(1);
+    expect(() => parseBackup('{"hello":1}')).toThrow();
+    expect(() => parseBackup('not json')).toThrow();
   });
 });
 

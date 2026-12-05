@@ -61,9 +61,8 @@ function groupFor(c: Commodity, rho60: number): Group2004 {
 /** Density at 60 °F from density at base temperature (15 or 20 °C). */
 export function rho60FromBase(rhoBase: number, base: number, c: Commodity): { rho60: number; group: Group2004 } {
   let r60 = rhoBase;
-  let g = groupFor(c, r60);
   for (let i = 0; i < 100; i++) {
-    g = groupFor(c, r60);
+    const g = groupFor(c, r60);
     const next = rhoBase / ctl60(r60, base, g);
     if (Math.abs(next - r60) < 1e-11) {
       r60 = next;

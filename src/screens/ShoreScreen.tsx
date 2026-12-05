@@ -119,7 +119,7 @@ export function ShoreScreen({ route, id }: { route: Route; id: string }) {
                         <div className="tank-fields">
                           <Field label={t('tov')} value={r.tov} onChange={(tov) => setReading(x.id, { tov })} invalid={bad(r.tov)} />
                           <Field label={t('water')} value={r.water} onChange={(water) => setReading(x.id, { water })} invalid={bad(r.water)} />
-                          <Field label={t('tShort')} value={r.t} onChange={(tt) => setReading(x.id, { t: tt })} invalid={bad(r.t)} />
+                          <Field signed label={t('tShort')} value={r.t} onChange={(tt) => setReading(x.id, { t: tt })} invalid={bad(r.t)} />
                         </div>
                       </li>
                     );

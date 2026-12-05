@@ -104,6 +104,11 @@ export function resolveDensity(d: DensityInput, commodity: Commodity): Densities
     }
   }
 
+  // ГОСТ 3900-85 carries density to 0.0001 g/cm³. A ρ20 that was worked out (from ρ15, or from a
+  // reading at another temperature) is rounded the same way, so the ρ20 shown, the γ band, ρt, the
+  // weight and V20 all belong to one figure: at 20 °C, V20 is the measured volume.
+  if (g20 !== null) g20 = round(g20, 1);
+
   const { rho60, group } = api.rho60FromBase(rho15, 15, commodity);
 
   if (!inRange(rho15, api.RANGE_15[commodity]))
@@ -176,14 +181,14 @@ export function computeStandard(std: Standard, dens: Densities, tanks: Tank[]): 
       const rt = r20 === null ? null : g85.rhoAtT(r20, tk.t);
       if (r20 === null || rt === null)
         return { ...base, ok: false, vcf: null, vcfUsed: null, rhoT: null, corr: null, gsv: null, mtVac: null, mtAir: null };
-      const rtR = round(rt / 1000, 4) * 1000; // Excel rounds ρt to 0.0001 g/cm³
+      const rtR = round(rt, 1); // Excel rounds ρt to 0.0001 g/cm³ (0.1 kg/m³)
       const mtVac = (gov * rtR) / 1000;
       return {
         ...base,
         ok: true,
         vcf: rt / r20,
         vcfUsed: rtR / r20,
-        rhoT: rt,
+        rhoT: rtR, // the figure the weight is worked out with
         corr: rtR - r20,
         gsv: (gov * rtR) / r20,
         mtVac,

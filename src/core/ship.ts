@@ -6,6 +6,7 @@
  */
 import { computeAll } from './calc';
 import type { Densities, Standard, StandardResult, Tank } from './calc';
+import { round } from './units';
 
 export type Side = 'P' | 'C' | 'S';
 
@@ -19,11 +20,33 @@ export interface ShipTankDef {
   rh: number;
 }
 
-export const tankCode = (d: Pick<ShipTankDef, 'row' | 'side' | 'slop'>) => (d.slop ? `SLOP ${d.side}` : `${d.row}${d.side}`);
+/** A position in the tank plan. */
+export type TankSlot = Pick<ShipTankDef, 'row' | 'side' | 'slop'>;
+
+export const tankCode = (d: TankSlot) => (d.slop ? `SLOP ${d.side}` : `${d.row}${d.side}`);
 
 /**
- * Tank list for `pairs` rows of P/S tanks, optional centre tanks in every row, optional slop P/S.
- * Existing tanks with the same code keep their id and reference height.
+ * The positions of a layout, bow to stern: `pairs` rows of P/S tanks, optional centre tanks in every row,
+ * optional slop P/S in the row after the last pair.
+ */
+export function layoutSlots(pairs: number, centre: boolean, slops: boolean): TankSlot[] {
+  const out: TankSlot[] = [];
+  const n = Math.max(0, Math.min(20, Math.floor(pairs)));
+  for (let row = 1; row <= n; row++) {
+    out.push({ row, side: 'P', slop: false });
+    if (centre) out.push({ row, side: 'C', slop: false });
+    out.push({ row, side: 'S', slop: false });
+  }
+  if (slops) {
+    out.push({ row: n + 1, side: 'P', slop: true });
+    out.push({ row: n + 1, side: 'S', slop: true });
+  }
+  return out;
+}
+
+/**
+ * Tank list for a layout. Existing tanks with the same code keep their id and reference height;
+ * their position always follows the new layout (the slop row moves with the number of pairs).
  */
 export function generateTanks(
   pairs: number,
@@ -33,23 +56,10 @@ export function generateTanks(
   newId: () => string,
 ): ShipTankDef[] {
   const old = new Map(keep.map((k) => [tankCode(k), k]));
-  const out: ShipTankDef[] = [];
-  const add = (row: number, side: Side, slop: boolean) => {
-    const code = tankCode({ row, side, slop });
-    const prev = old.get(code);
-    out.push(prev ? { ...prev } : { id: newId(), row, side, slop, rh: NaN });
-  };
-  const n = Math.max(0, Math.min(20, Math.floor(pairs)));
-  for (let r = 1; r <= n; r++) {
-    add(r, 'P', false);
-    if (centre) add(r, 'C', false);
-    add(r, 'S', false);
-  }
-  if (slops) {
-    add(n + 1, 'P', true);
-    add(n + 1, 'S', true);
-  }
-  return out;
+  return layoutSlots(pairs, centre, slops).map((slot) => {
+    const prev = old.get(tankCode(slot));
+    return prev ? { ...prev, ...slot } : { id: newId(), ...slot, rh: NaN };
+  });
 }
 
 /* ------------------------------------------------------------------ gauging rules */
@@ -64,7 +74,7 @@ export interface UllageResult {
   spreadMm: number | null;
 }
 
-const mm = (x: number) => Math.round(x * 1000) / 1000;
+const mm = (x: number) => round(x, 3);
 
 /**
  * API MPMS 3.1A: two identical consecutive readings, or three within 3 mm averaged to 1 mm.
@@ -308,8 +318,13 @@ export interface Quantity {
   mtAir: number | null;
 }
 
-/** Loaded = final − OBQ; discharged = before − ROB. */
+/**
+ * Loaded = final − OBQ; discharged = before − ROB.
+ * An OBQ that was not gauged counts as nil. The quantity on board before discharge cannot be
+ * assumed: until it is gauged there is no discharged figure.
+ */
 export function transferred(op: Op, initial: StageEval, final: StageEval, std: Standard): Quantity {
+  if (op === 'discharge' && initial.measured === 0) return { gsv: null, mtVac: null, mtAir: null };
   const a = initial.results?.[std].totals;
   const b = final.results?.[std].totals;
   const diff = (k: keyof Quantity) => {

@@ -938,6 +938,39 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* +/− button of a field that takes negative values: the iOS decimal keypad has no minus key. */
+.input-sign {
+  flex: none;
+  width: 38px;
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl) 0 0 var(--r-ctl);
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.input-sign.is-neg {
+  color: var(--accent);
+}
+
+.input-sign + input,
+.tank-fields .input-box .input-sign + input {
+  padding-left: 2px;
+}
+
+.field--lg .input-sign {
+  height: 62px;
+}
+
+.tank-fields .input-sign,
+.temp-grid .input-sign {
+  width: 32px;
+}
+
 .field--lg .input-box {
   min-height: 62px;
 }
@@ -2720,6 +2753,72 @@ button:disabled {
     padding-right: 14px;
     padding-left: 14px;
   }
+}
+
+/* ==================================================================
+   Save warning: the phone refuses to store the data. A bar across the very top that stays until
+   saving works again; the app bar moves down below it, so Back and the screen's actions stay in reach.
+   ================================================================== */
+.savebar {
+  --warn-red: #b3261e; /* fixed: the dark theme's --danger is a light tint, unreadable under white text */
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 600px);
+  height: calc(56px + var(--safe-t));
+  padding: var(--safe-t) 8px 0 16px;
+  background: var(--warn-red);
+  color: #fff;
+  transform: translateX(-50%);
+}
+
+.savebar-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
+}
+
+.savebar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.savebar-go {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--warn-red);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.app--savewarn {
+  padding-top: calc(56px + var(--safe-t));
+}
+
+/* The bar already covers the status-bar inset; the app bar under it needs only its own padding. */
+.app--savewarn .appbar:not(.appbar--large) {
+  top: calc(56px + var(--safe-t));
+  padding-top: 8px;
+}
+
+.app--savewarn .appbar--large {
+  padding-top: 22px;
 }
 
 /* ==================================================================

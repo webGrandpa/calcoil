@@ -26,6 +26,8 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
   const inp = reportInputOf(job, vessel, view);
   const massKey = job.mass === 'vac' ? 'mtVac' : 'mtAir';
   const fig = view.shipReady ? view.ship[job.standard][massKey] : null;
+  const pr = view.progress;
+  const untouched = (['initial', 'final'] as const).reduce((n, s) => n + (pr[s].total - pr[s].measured - pr[s].missing), 0);
 
   const setField = (k: keyof ReportFields, v: string) => {
     setStatus('');
@@ -117,6 +119,7 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
               </li>
             ))}
           </ul>
+          {inp && untouched > 0 && <p className="msg msg--warn">{at('notGauged', { n: untouched })}</p>}
         </section>
 
         <section className="card" aria-labelledby="h-rf">

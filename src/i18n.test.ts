@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupLabel, LANGS, makeT, stdLabel, warningText } from './i18n';
+import { fmt, groupLabel, LANGS, makeT, stdLabel, warningText } from './i18n';
 import type { Group2004 } from './core/api2004';
 import type { Standard, WarningCode } from './core/calc';
 
@@ -35,4 +35,11 @@ describe('i18n', () => {
       }
     });
   }
+
+  it('numbers are rounded on the decimal figure before they are shown', () => {
+    expect(fmt('en', 0.69485, 4)).toBe('0.6949'); // toFixed alone gives 0.6948
+    expect(fmt('ru', 1234.5675, 3)).toBe('1234,568');
+    expect(fmt('en', 12592.5, 3)).toBe('12\u202f592.500');
+    expect(fmt('en', -0.0000001, 3)).toBe('0.000');
+  });
 });

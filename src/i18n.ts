@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { Group2004 } from './core/api2004';
 import type { Standard, Warning } from './core/calc';
+import { round } from './core/units';
 
 export type Lang = 'ka' | 'ru' | 'en';
 export const LANGS: { id: Lang; label: string }[] = [
@@ -392,7 +393,8 @@ export const warningText = (t: T, w: Warning) => t(`w_${w.code}` as Key, w.param
 
 /** Decimal separator per language (Russian uses a comma). */
 export function fmt(lang: Lang, x: number, digits: number, group = true): string {
-  const fixed = x.toFixed(digits);
+  // round() first: toFixed alone shows 0.69485 as 0.6948, because of how the number is held in memory
+  const fixed = round(x, digits).toFixed(digits);
   return localize(lang, fixed, group);
 }
 

@@ -46,6 +46,7 @@ export function JobScreen({ route, id }: { route: Route; id: string }) {
   if (dens) {
     if (pr.final.measured === 0) waiting = at('waitFinal', { stage: stageName(at, job.op, 'final') });
     else if (pr.initial.missing + pr.final.missing > 0) waiting = at('waitMissing', { n: pr.initial.missing + pr.final.missing });
+    else if (job.op === 'discharge' && pr.initial.measured === 0) waiting = at('waitFinal', { stage: stageName(at, job.op, 'initial') });
   }
   const order = ['cargo', 'initial', 'final', 'shore', 'report'] as const;
   const nextStep = order.find((k) => view.steps[k] !== 'done');

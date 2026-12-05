@@ -164,6 +164,48 @@ describe('Ullage chain', () => {
     expect(r.totals.gsv!).toBeCloseTo(6617 * 0.7388 / 0.732, 3);
   });
 
+  it('ГОСТ 85 rounds ρt on the decimal figure: a half goes up, as in Excel', () => {
+    // 690.3 + 0.000910 × 1000 × 5 = 694.85 exactly, held in memory as 694.8499999…
+    const d = resolveDensity({ source: 'lab20', value: 690.3 }, 'product');
+    const r = computeStandard('gost85', d, [{ id: '1', name: '1', tov: 10000, water: 0, t: 15 }]);
+    expect(r.tanks[0].corr!).toBeCloseTo(694.9 - 690.3, 9);
+    expect(r.tanks[0].rhoT).toBe(694.9); // shown as the figure the weight is worked out with
+    expect(r.totals.mtVac!).toBeCloseTo(6949, 6);
+  });
+
+  it('ГОСТ 85 ρt rounding agrees with exact arithmetic over the whole printed table', () => {
+    // In whole numbers: ρ20 in 0.1 kg/m³ (R), γ in 0.000001 g/cm³ (G), t in 0.5 °C steps.
+    let differ = 0;
+    for (let R = 6900; R <= 9999; R++) {
+      const r20 = R / 10;
+      const G = Math.round(g85.gamma(r20)! * 1e6);
+      for (let T = 0; T <= 500; T += 5) {
+        const exact = Math.floor((R * 1000 - G * (T - 200) + 500) / 1000);
+        if (Math.round(round(g85.rhoAtT(r20, T / 10)!, 1) * 10) !== exact) differ++;
+      }
+    }
+    expect(differ).toBe(0);
+  });
+
+  it('ГОСТ 85 with ρ20 worked out from ρ15: at 20 °C, V20 is the measured volume', () => {
+    const d = resolveDensity({ source: 'lab15', value: 840.6 }, 'product');
+    expect(d.api.rho20).toBeCloseTo(837.052, 3); // API keeps its own figure
+    expect(d.gost85.rho20).toBe(837.1); // ГОСТ carries 0.0001 g/cm³
+    const r = computeStandard('gost85', d, [{ id: '1', name: '1', tov: 5000, water: 0, t: 20 }]);
+    expect(r.totals.gsv!).toBeCloseTo(5000, 9);
+    expect(r.totals.mtVac!).toBeCloseTo(5000 * 0.8371, 9);
+    expect(r.tanks[0].corr!).toBeCloseTo(0, 9);
+  });
+
+  it('rounding helper works on the decimal figure', () => {
+    expect(round(694.85, 1)).toBe(694.9);
+    expect(round(-694.85, 1)).toBe(-694.9);
+    expect(round(1.005, 2)).toBe(1.01);
+    expect(round(2.0015, 3)).toBe(2.002);
+    expect(round(0.995784999, 5)).toBe(0.99578);
+    expect(round(NaN, 2)).toBeNaN();
+  });
+
   it('bbl at 60 °F applies the 15→60 °F ratio once', () => {
     const d = resolveDensity({ source: 'lab15', value: 736.5 }, 'product');
     const r = computeStandard('api2004', d, tank).totals;

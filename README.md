@@ -15,7 +15,7 @@ Loading Master-ის სამუშაო ინსტრუმენტი (P
 | --- | --- |
 | API MPMS 11.1-2004 = ГОСТ 3900-2022 | თანამედროვე ალგორითმი (ГОСТ 33335). ერთი workflow 611–1164 კგ/მ³-ზე: ნედლი ნავთობი, პროდუქტები, საპოხი ზეთები |
 | ASTM D1250-80 (54A/54B) | იგივე, რასაც ახლანდელი Ullage Excel ითვლის (სწორი საზღვრებით) |
-| ГОСТ 3900-85 | γ ცხრილი, ρt = ρ20 − γ(t − 20), მხოლოდ 0.6900–0.9999 გ/სმ³ |
+| ГОСТ 3900-85 | γ ცხრილი, ρt = ρ20 − γ(t − 20), მხოლოდ 0.6900–0.9999 გ/სმ³. ρ20 და ρt 0.0001 გ/სმ³-მდე მრგვალდება (ნახევარი — ზემოთ, როგორც Excel-ში) |
 
 სიმკვრივის წყარო: ρ15 ან ρ20 ლაბორატორიიდან, ციფრული მრიცხველით t-ზე, ან არეომეტრი (15 °C — ASTM D1298, 20 °C — ГОСТ 3900-2022 K = 1 − 0.000025(t − 20)).
 
@@ -23,7 +23,7 @@ Loading Master-ის სამუშაო ინსტრუმენტი (P
 
 ```bash
 npm install
-npm test            # 69 ტესტი: საკონტროლო მნიშვნელობები, გაზომვის წესები, რაპორტი, მარშრუტები
+npm test            # 91 ტესტი: საკონტროლო მნიშვნელობები, გაზომვის წესები, რაპორტი, მარშრუტები, შენახული მონაცემები
 npm run dev
 npm run build       # dist/ — PWA (service worker, offline; ახალი ვერსია ფონში იტვირთება და „განახლება“ ზოლით ირთვება)
 npm run build:single  # dist-single/index.html — ერთი ფაილი
@@ -53,7 +53,7 @@ npm run build:single  # dist-single/index.html — ერთი ფაილი
 - `src/core/calc.ts` — სიმკვრივის გარდაქმნა და ტანკების ჯაჭვი
 - `src/core/ship.ts` — ullage-ის წესები (API 3.1A), ტემპერატურის დონეები, TOV ინტერპოლაცია, OBQ/Final, Ship/B/L
 - `src/report/` — XLSX writer და ullage report, გაზიარება მეილით
-- `src/app/` — store (localStorage `calcoil-v2`, ძველი ვერსიებიდან მიგრაცია), hash router, deriveJob, სტრიქონები
+- `src/app/` — store (localStorage `calcoil-v2`, ძველი ვერსიებიდან მიგრაცია, ჩატვირთვისას ყველა ჩანაწერის შემოწმება, გემის განლაგების შეცვლა ტანკების დაუკარგავად), სარეზერვო ფაილი, hash router, deriveJob, სტრიქონები
 - `src/screens/` — ეკრანები: Jobs, Job, Cargo, Stage, Tank, Shore, Report, Vessels, Calc, Settings
 - `src/ui/` — AppBar/TabBar/StepRow, ShipPlan, HullMini, Readout, Segmented, Field, Num, Ruler, Sheet, Icons
 - `src/i18n.ts`, `src/ship/strings.ts`, `src/theme.ts` — ენები და თემა

@@ -121,9 +121,11 @@ describe('no silent defaults, and the notes that replace them', () => {
 describe('other audit fixes', () => {
   it('ГОСТ 85 with a 20 °C hydrometer applies the glass correction (ГОСТ 3900-85 Appendix 1)', () => {
     const d = resolveDensity({ source: 'hydro', value: 850.0, tC: 35, hydroCal: 20 }, 'product');
-    expect(d.gost85.rho20!).toBeCloseTo(g85.rho20FromObserved(850.0 * hyc20(35), 35)!, 9);
+    const withGlass = g85.rho20FromObserved(850.0 * hyc20(35), 35)!;
+    // ρ20 is carried to 0.0001 g/cm³ (0.1 kg/m³), as the standard reports it
+    expect(d.gost85.rho20!).toBe(round(withGlass, 1));
     // the glass term is 850 × 0.000025 × 15 ≈ 0.32 kg/m³
-    expect(g85.rho20FromObserved(850.0, 35)! - d.gost85.rho20!).toBeCloseTo(0.319, 2);
+    expect(g85.rho20FromObserved(850.0, 35)! - withGlass).toBeCloseTo(0.319, 2);
   });
 
   it('long ton factor is exact (1 LT = 1016.0469088 kg)', () => {

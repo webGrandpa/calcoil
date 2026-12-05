@@ -1,4 +1,6 @@
-import { useId } from 'react';
+import { useContext, useId } from 'react';
+import { makeAT } from '../app/strings';
+import { LangCtx } from '../i18n';
 
 interface Props {
   label: string;
@@ -11,17 +13,42 @@ interface Props {
   mode?: 'decimal' | 'text' | 'email';
   /** Extra line under the box. */
   hint?: string;
+  /**
+   * The value can be negative (trim and list corrections, temperatures). The phone's decimal keypad has
+   * no minus key on iOS, so the box gets its own +/− button.
+   */
+  signed?: boolean;
 }
 
+const NEGATIVE = /^[-\u2212\u2013]/;
+
 /** Numeric text field. The unit, when given, sits inside the box after the value. */
-export function Field({ label, value, onChange, unit, size = 'md', invalid, mode = 'decimal', hint }: Props) {
+export function Field({ label, value, onChange, unit, size = 'md', invalid, mode = 'decimal', hint, signed }: Props) {
   const id = useId();
+  const lang = useContext(LangCtx);
+  const negative = NEGATIVE.test(value.trim());
   return (
     <div className={`field field--${size}`}>
       <label htmlFor={id} className="field-label">
         {label}
       </label>
       <div className={`input-box ${invalid ? 'is-invalid' : ''}`}>
+        {signed && (
+          <button
+            type="button"
+            className={`input-sign ${negative ? 'is-neg' : ''}`}
+            aria-label={`${label}: ${makeAT(lang)('signToggle')}`}
+            aria-pressed={negative}
+            // Keep the caret (and the keyboard) in the field while the sign is flipped.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const v = value.trim();
+              onChange(negative ? v.slice(1) : `-${v}`);
+            }}
+          >
+            ±
+          </button>
+        )}
         <input
           id={id}
           inputMode={mode}

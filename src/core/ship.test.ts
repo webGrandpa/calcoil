@@ -44,6 +44,14 @@ describe('tank layout', () => {
     expect(b.find((x) => tankCode(x) === '1P')?.id).toBe(a[0].id);
     expect(b).toHaveLength(10);
   });
+  it('slop tanks move aft when a pair is added, so no two tanks share a place on the plan', () => {
+    const six = generateTanks(6, false, true, [], id);
+    const seven = generateTanks(7, false, true, six, id);
+    const slops = seven.filter((t) => t.slop);
+    expect(slops.map((t) => t.row)).toEqual([8, 8]);
+    expect(slops.map((t) => t.id)).toEqual(six.filter((t) => t.slop).map((t) => t.id));
+    expect(new Set(seven.map((t) => `${t.row}${t.side}`)).size).toBe(seven.length);
+  });
 });
 
 describe('gauge readings (API 3.1A)', () => {
@@ -178,6 +186,17 @@ describe('stages and the transferred quantity', () => {
     const v = fin.results!.api2004.tanks[0].vcfUsed!;
     expect(q.gsv).toBeCloseTo(1000 * v + 1000 * v, 6);
     expect(q.mtVac).toBeCloseTo((2000 * v * 850) / 1000, 6);
+  });
+
+  it('discharged = before − ROB, and nothing while the quantity before discharge is not gauged', () => {
+    const before = evaluateStage(defs, { [defs[0].id]: reading({ tov: 1000, temps: [20] }) }, dens, 9, 9.5);
+    const rob = evaluateStage(defs, { [defs[0].id]: reading({ tov: 4, temps: [20] }) }, dens, 5, 6);
+    const v = before.results!.api2004.tanks[0].vcfUsed!;
+    expect(transferred('discharge', before, rob, 'api2004').gsv).toBeCloseTo(996 * v, 6);
+    const none = evaluateStage(defs, {}, dens, NaN, NaN);
+    expect(transferred('discharge', none, rob, 'api2004')).toEqual({ gsv: null, mtVac: null, mtAir: null });
+    // Loading is different: an OBQ that was not gauged is taken as nil.
+    expect(transferred('load', none, before, 'api2004').gsv).toBeCloseTo(1000 * v, 6);
   });
 
   it('ship ÷ shore and VEF', () => {

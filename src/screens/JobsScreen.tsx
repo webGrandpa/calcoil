@@ -103,11 +103,19 @@ function NewJobSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [op, setOp] = useState<Op>('load');
   const [grade, setGrade] = useState('');
   const [berth, setBerth] = useState('');
-  const [date, setDate] = useState(today());
+  // Typed by the user while the sheet is open; otherwise the date is today's at the moment of looking,
+  // so a list left on screen across midnight (night shift) does not offer yesterday.
+  const [typedDate, setDate] = useState<string | null>(null);
+  const date = typedDate ?? today();
   const [vName, setVName] = useState('');
   const [pairs, setPairs] = useState(6);
   const [centre, setCentre] = useState(false);
   const [slops, setSlops] = useState(true);
+
+  const close = () => {
+    setDate(null);
+    onClose();
+  };
 
   const hasVessels = store.vessels.length > 0;
   const chosen = vesselId || (hasVessels ? store.vessels[0].id : 'new');
@@ -123,14 +131,14 @@ function NewJobSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     }
     const job = newJob(vid, store.settings, { op, grade: grade.trim(), berth, date: date.trim() || today() });
     update((s) => ({ ...s, vessels: vessel ? [...s.vessels, vessel] : s.vessels, jobs: [...s.jobs, job] }));
-    onClose();
+    close();
     setVName('');
     setGrade('');
     navigate({ name: 'job', id: job.id });
   };
 
   return (
-    <Sheet open={open} title={at('newJob')} closeLabel={t('close')} onClose={onClose}>
+    <Sheet open={open} title={at('newJob')} closeLabel={t('close')} onClose={close}>
       <ChoiceList<string>
         name="vessel"
         legend={st('vesselRow')}

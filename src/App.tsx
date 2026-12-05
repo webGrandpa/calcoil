@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { AppProvider, useApp } from './app/context';
-import { navigate, useRoute } from './app/router';
+import { href, navigate, useRoute } from './app/router';
 import type { Route } from './app/router';
 import { CalcScreen } from './screens/CalcScreen';
 import { CargoScreen } from './screens/CargoScreen';
+import { CrashScreen } from './screens/CrashScreen';
 import { JobScreen } from './screens/JobScreen';
 import { JobsScreen } from './screens/JobsScreen';
 import { ReportScreen } from './screens/ReportScreen';
@@ -13,6 +14,8 @@ import { StageScreen } from './screens/StageScreen';
 import { TankScreen } from './screens/TankScreen';
 import { VesselScreen, VesselsScreen } from './screens/VesselsScreen';
 import { TabBar } from './ui/AppBar';
+import { ErrorBoundary } from './ui/ErrorBoundary';
+import { SaveBanner } from './ui/SaveBanner';
 import { UpdateBanner } from './ui/UpdateBanner';
 import type { Tab } from './ui/AppBar';
 
@@ -47,17 +50,22 @@ function Screen({ route }: { route: Route }) {
 
 function Shell() {
   const route = useRoute();
-  const { at } = useApp();
+  const { at, saveFailed } = useApp();
   const tab = TAB_OF[route.name];
+  const home = route.name === 'jobs' ? undefined : () => navigate({ name: 'jobs' }, { replace: true });
 
   useEffect(() => {
     document.title = 'CalcOil';
   }, []);
 
   return (
-    <div className={`app ${tab ? 'app--tabs' : ''}`} data-route={route.name}>
-      <UpdateBanner />
-      <Screen route={route} />
+    <div className={`app ${tab ? 'app--tabs' : ''} ${saveFailed ? 'app--savewarn' : ''}`} data-route={route.name}>
+      {/* Updating reloads the page; while saving fails that would lose what was typed. */}
+      {saveFailed ? <SaveBanner /> : <UpdateBanner />}
+      {/* Going to another address clears the error, so one bad screen does not lock the others. */}
+      <ErrorBoundary resetKey={href(route)} fallback={<CrashScreen at={at} onHome={home} />}>
+        <Screen route={route} />
+      </ErrorBoundary>
       {tab && (
         <TabBar
           active={tab}

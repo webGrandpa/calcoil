@@ -3,17 +3,15 @@ import { useApp } from '../app/context';
 import { enterToNext } from '../app/format';
 import { goBack, navigate } from '../app/router';
 import type { Route } from '../app/router';
-import { bad, num } from '../app/store';
-import type { TankDefDraft, Vessel } from '../app/store';
-import { generateTanks, tankCode } from '../core/ship';
-import type { ShipTankDef } from '../core/ship';
+import { bad, num, relayoutVessel } from '../app/store';
+import type { Vessel } from '../app/store';
+import { tankCode } from '../core/ship';
 import { AppBar } from '../ui/AppBar';
 import { Field } from '../ui/Field';
 import { PlusIcon } from '../ui/Icons';
 import { Segmented } from '../ui/Segmented';
 import { MissingScreen } from './JobScreen';
 import { makeVessel, Stepper } from './JobsScreen';
-import { newId } from '../app/store';
 
 export function VesselsScreen() {
   const { store, update, at, st } = useApp();
@@ -78,18 +76,7 @@ export function VesselScreen({ route, id }: { route: Route; id: string }) {
 
   const set = (fn: (x: Vessel) => Vessel) => update((s) => ({ ...s, vessels: s.vessels.map((x) => (x.id === id ? fn(x) : x)) }));
   const relayout = (p: Partial<Pick<Vessel, 'pairs' | 'centre' | 'slops'>>) =>
-    set((x) => {
-      const n = { ...x, ...p };
-      const keep = x.tanks as unknown as ShipTankDef[];
-      const tanks: TankDefDraft[] = generateTanks(n.pairs, n.centre, n.slops, keep, newId).map((d) => ({
-        id: d.id,
-        row: d.row,
-        side: d.side,
-        slop: d.slop,
-        rh: typeof d.rh === 'string' ? d.rh : '',
-      }));
-      return { ...n, tanks };
-    });
+    update((s) => ({ ...s, vessels: s.vessels.map((x) => (x.id === id ? relayoutVessel(x, p, s.jobs) : x)) }));
   const setRh = (tid: string, rh: string) => set((x) => ({ ...x, tanks: x.tanks.map((d) => (d.id === tid ? { ...d, rh } : d)) }));
   const rows = [...new Set(v.tanks.map((d) => d.row))].sort((a, b) => a - b);
 
@@ -129,7 +116,8 @@ export function VesselScreen({ route, id }: { route: Route; id: string }) {
               ]}
             />
           </div>
-          {jobs > 0 && <p className="field-hint">{at('layoutKeeps')}</p>}
+          {(jobs > 0 || !!v.removed?.length) && <p className="field-hint">{at('layoutKeeps')}</p>}
+          {!!v.removed?.length && <p className="field-hint">{at('layoutRemoved', { codes: v.removed.map(tankCode).join(', ') })}</p>}
         </section>
 
         <section className="card" aria-labelledby="h-rh">

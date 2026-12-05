@@ -111,7 +111,8 @@ const ka = {
   rhAll: 'RH შევსებულია',
   rhSome: 'RH: {m}/{n}',
   layoutTitle: 'ტანკების განლაგება',
-  layoutKeeps: 'ცვლილებისას არსებული ტანკები და მათი გაზომვები რჩება.',
+  layoutKeeps: 'განლაგებიდან ამოღებული ტანკის RH და გაზომვები არ იკარგება: ძველ ოპერაციებში რჩება და რიგის დაბრუნებისას აღდგება.',
+  layoutRemoved: 'ამოღებული, მაგრამ შენახული ტანკები: {codes}.',
   vesselInUse: 'გემი {n} ოპერაციაშია — წასაშლელად ჯერ ოპერაციები წაშალე.',
 
   calcTitle: 'დაშვება',
@@ -138,6 +139,18 @@ const ka = {
   upd_offline: 'ინტერნეტი არ არის — შეამოწმე მოგვიანებით.',
   upd_unsupported: 'განახლება მუშაობს დაინსტალირებულ აპში ან საიტის მისამართზე, არა ფაილიდან.',
   updHint: 'ახალი ვერსია ფონში იტვირთება; აპი მხოლოდ შენი შეხებით გადაიტვირთება, შეყვანილი მონაცემები რჩება.',
+  signToggle: 'ნიშნის შეცვლა (+/−)',
+  saveFailShort: 'ცვლილებები არ ინახება',
+  saveFailHelp: 'რა ვქნა?',
+  saveFail: 'ცვლილებები არ ინახება: ტელეფონის მეხსიერება სავსეა ან გამორთულია. პარამეტრებში გადმოწერე სარეზერვო ფაილი და წაშალე ძველი ოპერაციები.',
+  errTitle: 'ეს ეკრანი ვერ გაიხსნა',
+  errText: 'პროგრამაში შეცდომა მოხდა. შეყვანილი მონაცემები ტელეფონში რჩება. გადმოწერე სარეზერვო ფაილი და სცადე ხელახლა.',
+  errReload: 'ხელახლა ჩატვირთვა',
+  errHome: 'ოპერაციების სია',
+  errBackup: 'სარეზერვო ფაილი',
+  unreadableText: 'ძველი შენახული მონაცემები ვერ წავიკითხე, ამიტომ აპი ცარიელი გაიხსნა. ძველი ტექსტი არ წაშლილა — გადმოწერე ფაილად.',
+  unreadableSave: 'გადმოწერა',
+  unreadableDrop: 'წაშლა',
 };
 
 type Dict = typeof ka;
@@ -252,7 +265,8 @@ const ru: Dict = {
   rhAll: 'RH заполнены',
   rhSome: 'RH: {m}/{n}',
   layoutTitle: 'Расположение танков',
-  layoutKeeps: 'При изменении существующие танки и их замеры сохраняются.',
+  layoutKeeps: 'RH и замеры танка, убранного из схемы, не теряются: остаются в прежних операциях и возвращаются вместе с рядом.',
+  layoutRemoved: 'Убраны из схемы, но сохранены: {codes}.',
   vesselInUse: 'Судно используется в операциях ({n}) — сначала удалите их.',
 
   calcTitle: 'Калькулятор',
@@ -279,6 +293,18 @@ const ru: Dict = {
   upd_offline: 'Нет интернета — проверьте позже.',
   upd_unsupported: 'Обновления работают в установленном приложении или на сайте, не из файла.',
   updHint: 'Новая версия загружается в фоне; приложение перезапустится только по вашему нажатию, введённые данные сохранятся.',
+  signToggle: 'Сменить знак (+/−)',
+  saveFailShort: 'Изменения не сохраняются',
+  saveFailHelp: 'Что делать?',
+  saveFail: 'Изменения не сохраняются: память телефона заполнена или отключена. Скачайте резервный файл в настройках и удалите старые операции.',
+  errTitle: 'Этот экран не открылся',
+  errText: 'В программе произошла ошибка. Введённые данные остались в телефоне. Скачайте резервный файл и попробуйте снова.',
+  errReload: 'Перезагрузить',
+  errHome: 'Список операций',
+  errBackup: 'Резервный файл',
+  unreadableText: 'Прежние сохранённые данные не удалось прочитать, поэтому приложение открылось пустым. Старый текст не удалён — скачайте его файлом.',
+  unreadableSave: 'Скачать',
+  unreadableDrop: 'Удалить',
 };
 
 const en: Dict = {
@@ -390,7 +416,8 @@ const en: Dict = {
   rhAll: 'RH complete',
   rhSome: 'RH: {m}/{n}',
   layoutTitle: 'Tank layout',
-  layoutKeeps: 'Changing it keeps the existing tanks and their gauging.',
+  layoutKeeps: 'A tank taken out of the layout keeps its RH and gaugings: old operations still show it, and it returns with its row.',
+  layoutRemoved: 'Taken out of the layout but kept: {codes}.',
   vesselInUse: 'Used by {n} jobs — delete those first.',
 
   calcTitle: 'Calculator',
@@ -417,6 +444,18 @@ const en: Dict = {
   upd_offline: 'No internet — check again later.',
   upd_unsupported: 'Updates work in the installed app or on the website, not from a file.',
   updHint: 'New versions download in the background; the app restarts only when you tap, and what you entered stays.',
+  signToggle: 'Change sign (+/−)',
+  saveFailShort: 'Changes are not being saved',
+  saveFailHelp: 'What now?',
+  saveFail: 'Changes are not being saved: the phone’s storage is full or switched off. Download a backup file in Settings and delete old operations.',
+  errTitle: 'This screen could not open',
+  errText: 'Something went wrong in the app. What you entered is still on the phone. Download a backup file and try again.',
+  errReload: 'Reload',
+  errHome: 'Operations list',
+  errBackup: 'Backup file',
+  unreadableText: 'The data saved earlier could not be read, so the app opened empty. The old text was kept — download it as a file.',
+  unreadableSave: 'Download',
+  unreadableDrop: 'Delete',
 };
 
 const DICTS: Record<Lang, Dict> = { ka, ru, en };

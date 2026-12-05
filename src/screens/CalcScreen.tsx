@@ -25,7 +25,7 @@ const g = (kg: number | null | undefined) => (kg === null || kg === undefined ? 
 export function CalcScreen() {
   const { store, update, t, at, lang } = useApp();
   const c = store.calc;
-  const set = (p: Partial<CalcDraft>) => update((s) => ({ ...s, calc: { ...s.calc, ...p } }));
+  const set =(p: Partial<CalcDraft>) => update((s) => ({ ...s, calc: { ...s.calc, ...p } }));
   const setCargo = (p: Partial<CargoDraft>) => update((s) => ({ ...s, calc: { ...s.calc, cargo: { ...s.calc.cargo, ...p } } }));
   const updTank = (tid: string, p: Partial<CalcTankDraft>) =>
     update((s) => ({ ...s, calc: { ...s.calc, tanks: s.calc.tanks.map((x) => (x.id === tid ? { ...x, ...p } : x)) } }));
@@ -42,9 +42,11 @@ export function CalcScreen() {
 
   const cargo = useMemo(() => resolveCargo(c.cargo), [c.cargo]);
   const dens = cargo.dens;
-  const tanks: Tank[] = c.tanks.map((x) => ({ id: x.id, name: x.name, tov: numOr0(x.tov), water: numOr0(x.water), t: parseNum(x.t) }));
-  const key = JSON.stringify(tanks);
-  const all = useMemo(() => (dens ? computeAll(dens, tanks) : null), [dens, key]);
+  const tanks: Tank[] = useMemo(
+    () => c.tanks.map((x) => ({ id: x.id, name: x.name, tov: numOr0(x.tov), water: numOr0(x.water), t: parseNum(x.t) })),
+    [c.tanks],
+  );
+  const all = useMemo(() => (dens ? computeAll(dens, tanks) : null), [dens, tanks]);
   const cur = all ? all[c.standard] : null;
   const ref = all ? all.api2004 : null;
   const massKey = c.mass === 'vac' ? 'mtVac' : 'mtAir';
@@ -140,7 +142,7 @@ export function CalcScreen() {
                   <div className="tank-fields">
                     <Field label={t('tov')} value={tk.tov} onChange={(tov) => updTank(tk.id, { tov })} invalid={bad(numOr0(tk.tov))} />
                     <Field label={t('water')} value={tk.water} onChange={(water) => updTank(tk.id, { water })} invalid={bad(numOr0(tk.water))} />
-                    <Field label={t('tShort')} value={tk.t} onChange={(v) => updTank(tk.id, { t: v })} invalid={bad(parseNum(tk.t))} />
+                    <Field signed label={t('tShort')} value={tk.t} onChange={(v) => updTank(tk.id, { t: v })} invalid={bad(parseNum(tk.t))} />
                   </div>
                   {r &&
                     (r.ok ? (

@@ -17,8 +17,17 @@ export type Route =
 
 const stage = (s: string | undefined): StageId => (s === 'initial' ? 'initial' : 'final');
 
+/** decodeURIComponent throws on a broken escape ("%E0%A4%A"); such a part is taken as written. */
+const decode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
 export function parse(hash: string): Route {
-  const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
   switch (p[0]) {
     case 'job':
       if (!p[1]) return { name: 'jobs' };

@@ -1,4 +1,5 @@
 import { useContext, useState } from 'react';
+import { round } from '../core/units';
 import { LangCtx, localize, makeT } from '../i18n';
 
 interface Props {
@@ -20,7 +21,7 @@ export function Num({ value, digits, note, unit, className, signed }: Props) {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return <span className={`num is-empty ${className ?? ''}`}>—</span>;
   }
-  const raw = full ? String(+value.toPrecision(15)) : value.toFixed(digits);
+  const raw = full ? String(+value.toPrecision(15)) : round(value, digits).toFixed(digits);
   return (
     <button
       type="button"

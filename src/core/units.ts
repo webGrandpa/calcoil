@@ -23,7 +23,14 @@ export function apiGravity(rho60: number): number {
   return (141.5 * 999.016) / rho60 - 131.5;
 }
 
+/**
+ * Rounds to d decimals the way a person (and Excel's ROUND) does: on the decimal figure, a half
+ * going away from zero. 694.85 is held in memory as 694.8499999…, which Math.round alone turns
+ * into 694.8; snapping to 12 significant digits first removes that binary noise.
+ */
 export function round(x: number, d: number): number {
+  if (!Number.isFinite(x)) return x;
   const f = 10 ** d;
-  return Math.round(x * f) / f;
+  const y = Number((Math.abs(x) * f).toPrecision(12));
+  return (Math.sign(x) * Math.round(y)) / f;
 }

@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react';
+import { downloadBackup, downloadUnreadable } from '../app/backup';
 import { useApp } from '../app/context';
 import { checkNow } from '../app/pwa';
 import type { CheckResult } from '../app/pwa';
-import { today } from '../app/store';
+import { dropUnreadable, parseBackup, unreadableData } from '../app/store';
 import { dateTimeOf } from '../app/format';
-import type { Settings, Store } from '../app/store';
+import type { Settings } from '../app/store';
 import { STANDARDS } from '../core/calc';
 import type { Standard } from '../core/calc';
 import { LANGS, stdShort } from '../i18n';
 import type { Lang } from '../i18n';
-import { downloadFile } from '../report/share';
 import type { ThemePref } from '../theme';
 import { AppBar } from '../ui/AppBar';
 import { Field } from '../ui/Field';
@@ -23,6 +23,8 @@ export function SettingsScreen() {
   const s = store.settings;
   const [msg, setMsg] = useState('');
   const [upd, setUpd] = useState<CheckResult | 'busy' | ''>('');
+  const [unreadable, setUnreadable] = useState(unreadableData);
+  const [dropConfirm, setDropConfirm] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const set = (p: Partial<Settings>) => update((x) => ({ ...x, settings: { ...x.settings, ...p } }));
   const setRep = (k: keyof ReportDefaults, v: string) => update((x) => ({ ...x, settings: { ...x.settings, report: { ...x.settings.report, [k]: v } } }));
@@ -31,19 +33,20 @@ export function SettingsScreen() {
   );
 
   const backup = () => {
-    const bytes = new TextEncoder().encode(JSON.stringify(store, null, 1));
-    downloadFile(bytes, `calcoil-backup-${today().split('.').reverse().join('')}.json`);
+    downloadBackup(store);
     setMsg(at('backupDone'));
   };
   const restore = async (f: File | undefined) => {
     if (!f) return;
     try {
-      const o = JSON.parse(await f.text()) as Partial<Store>;
-      if (o.v !== 2 || !Array.isArray(o.vessels) || !Array.isArray(o.jobs)) throw new Error('format');
+      const o = parseBackup(await f.text());
       update((x) => ({
         ...x,
-        vessels: [...x.vessels.filter((v) => !o.vessels!.some((n) => n.id === v.id)), ...o.vessels!],
-        jobs: [...x.jobs.filter((j) => !o.jobs!.some((n) => n.id === j.id)), ...o.jobs!],
+        vessels: [...x.vessels.filter((v) => !o.vessels.some((n) => n.id === v.id)), ...o.vessels],
+        jobs: [...x.jobs.filter((j) => !o.jobs.some((n) => n.id === j.id)), ...o.jobs],
+        // An empty app (a new phone) also takes the settings and the calculator from the file;
+        // an app already in use keeps its own.
+        ...(x.vessels.length === 0 && x.jobs.length === 0 ? { settings: o.settings, calc: o.calc } : {}),
       }));
       setMsg(at('restoreDone', { v: o.vessels.length, j: o.jobs.length }));
     } catch {
@@ -133,6 +136,27 @@ export function SettingsScreen() {
             <p className="msg" role="status">
               {msg}
             </p>
+          )}
+          {unreadable && (
+            <>
+              <p className="msg msg--warn">{at('unreadableText')}</p>
+              <div className="report-actions">
+                <button type="button" className="btn-ghost" onClick={() => downloadUnreadable(unreadable)}>
+                  {at('unreadableSave')}
+                </button>
+                <button
+                  type="button"
+                  className={`btn-ghost ${dropConfirm ? 'is-danger' : ''}`}
+                  onClick={() => {
+                    if (!dropConfirm) return setDropConfirm(true);
+                    dropUnreadable();
+                    setUnreadable(null);
+                  }}
+                >
+                  {dropConfirm ? st('deleteConfirm') : at('unreadableDrop')}
+                </button>
+              </div>
+            </>
           )}
         </section>
 

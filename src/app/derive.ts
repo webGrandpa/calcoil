@@ -5,7 +5,7 @@ import type { Commodity } from '../core/api2004';
 import { parseNum } from '../core/parse';
 import { evaluateStage, shipShore, transferred } from '../core/ship';
 import type { Quantity, ShipTankDef, StageEval, TankEval } from '../core/ship';
-import { num, toDef, toReading } from './store';
+import { jobTanks, num, toDef, toReading } from './store';
 import type { CargoDraft, Job, ShoreReading, StageDraft, Vessel } from './store';
 
 /* ------------------------------------------------------------------ density */
@@ -113,8 +113,12 @@ function progress(ev: StageEval, total: number): StageProgress {
   return { state, measured: ev.measured, total, missing: ev.missing };
 }
 
+/**
+ * A shore tank at one of its two gaugings. A TOV left blank is "not gauged yet", never zero: the B/L
+ * only appears once every tank has both figures. An empty tank is typed as 0 and needs no temperature.
+ */
 const shoreTank = (id: string, name: string, r: ShoreReading): Tank => {
-  const tov = r.tov.trim() === '' ? 0 : parseNum(r.tov);
+  const tov = num(r.tov);
   const water = r.water.trim() === '' ? 0 : parseNum(r.water);
   const t = num(r.t);
   return { id, name, tov, water, t: tov === 0 && !Number.isFinite(t) ? 15 : t };
@@ -125,10 +129,12 @@ const ZERO: Quantity = { gsv: null, mtVac: null, mtAir: null };
 export function deriveJob(job: Job, vessel: Vessel): JobView {
   const cargo = resolveCargo(job.cargo);
   const dens = cargo.dens;
-  const defs = vessel.tanks.map(toDef);
+  const defs = jobTanks(job, vessel).map(toDef);
   const initial = evalStage(defs, job.ship.initial, dens);
   const final = evalStage(defs, job.ship.final, dens);
-  const shipReady = !!dens && final.measured > 0 && initial.missing === 0 && final.missing === 0;
+  // Discharged = before − ROB: without the gauging before discharge there is no figure (see transferred()).
+  const shipReady =
+    !!dens && final.measured > 0 && initial.missing === 0 && final.missing === 0 && (job.op === 'load' || initial.measured > 0);
   const ship = Object.fromEntries(
     STANDARDS.map((s) => [s.id, shipReady ? transferred(job.op, initial, final, s.id) : ZERO]),
   ) as Record<Standard, Quantity>;

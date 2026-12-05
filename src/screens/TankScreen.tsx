@@ -48,7 +48,8 @@ export function TankScreen({ route, id, stage, tank }: { route: Route; id: strin
   const def = ctx?.view.defs.find((d) => d.id === tank);
   if (!ctx || !def) return <MissingScreen route={route} />;
   const { job, vessel, view, setJob } = ctx;
-  const draft = vessel.tanks.find((d) => d.id === tank);
+  const inLayout = vessel.tanks.some((d) => d.id === tank);
+  const draft = [...vessel.tanks, ...(vessel.removed ?? [])].find((d) => d.id === tank);
   const r: ReadingDraft = job.ship[stage].readings[tank] ?? emptyReading();
   const ev = view[stage].tanks[tank];
   const res = view[stage].results?.[job.standard].tanks.find((x) => x.id === tank) ?? null;
@@ -157,7 +158,7 @@ export function TankScreen({ route, id, stage, tank }: { route: Route; id: strin
               <h3 className="sub-title">{st('tempTitle')}</h3>
               <div className="temp-grid">
                 {tLabels.map((lab, i) => (
-                  <Field key={i} label={lab} value={r.temps[i] ?? ''} onChange={(v) => setTemp(i, v)} invalid={bad(r.temps[i])} />
+                  <Field key={i} signed label={lab} value={r.temps[i] ?? ''} onChange={(v) => setTemp(i, v)} invalid={bad(r.temps[i])} />
                 ))}
                 {nTemps < 5 && (
                   <button
@@ -190,8 +191,8 @@ export function TankScreen({ route, id, stage, tank }: { route: Route; id: strin
                 {at('fromTables')}
               </h2>
               <div className="two-col">
-                <Field label={st('trimCorr')} value={r.trim} onChange={(trim) => set({ trim })} invalid={bad(r.trim)} />
-                <Field label={st('listCorr')} value={r.list} onChange={(list) => set({ list })} invalid={bad(r.list)} />
+                <Field signed label={st('trimCorr')} value={r.trim} onChange={(trim) => set({ trim })} invalid={bad(r.trim)} />
+                <Field signed label={st('listCorr')} value={r.list} onChange={(list) => set({ list })} invalid={bad(r.list)} />
               </div>
               <p className="field-hint">{st('corrHint')}</p>
               <dl className="kv-list">
@@ -277,7 +278,15 @@ export function TankScreen({ route, id, stage, tank }: { route: Route; id: strin
           )}
           {!view.cargo.dens && <p className="todo-line">{at('noDensityShort')}</p>}
           {(ev?.touched || r.empty) && (
-            <button type="button" className="btn-ghost btn-ghost--inline is-danger" onClick={() => write(null)}>
+            <button
+              type="button"
+              className="btn-ghost btn-ghost--inline is-danger"
+              onClick={() => {
+                write(null);
+                // A tank no longer in the vessel's layout is only listed while this job has gaugings for it.
+                if (!inLayout) goBack(route);
+              }}
+            >
               {st('clear')}
             </button>
           )}
