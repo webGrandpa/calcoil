@@ -21,6 +21,8 @@ import {
   UNREADABLE_KEY,
 } from './store';
 import type { Job, Vessel } from './store';
+import { findVessels, vesselNamed, withTankRh } from './vessels';
+import { makeLock, opensLock } from './lock';
 import { tankCode } from '../core/ship';
 
 describe('router', () => {
@@ -229,6 +231,79 @@ describe('vessel layout', () => {
     expect(new Set(more.tanks.map((d) => `${d.row}${d.side}`)).size).toBe(more.tanks.length);
     // 4P/4S were just created: no reference height, no gaugings, so removing them leaves nothing behind.
     expect(relayoutVessel(more, { pairs: 3 }, []).removed).toBeUndefined();
+  });
+});
+
+describe('vessel database', () => {
+  const ship = (id: string, name: string, imo = ''): Vessel => ({
+    id,
+    name,
+    imo,
+    pairs: 1,
+    centre: false,
+    slops: false,
+    tanks: [
+      { id: `${id}-1p`, row: 1, side: 'P', slop: false, rh: '' },
+      { id: `${id}-1s`, row: 1, side: 'S', slop: false, rh: '' },
+    ],
+  });
+  const fleet = [ship('a', 'STAR 10', '9321483'), ship('b', 'M/T Black Star'), ship('c', 'STAR 12'), ship('d', 'AZOV')];
+  const names = (vs: Vessel[]) => vs.map((v) => v.name);
+  const jobAt = (vesselId: string, createdAt: number): Job => ({ ...newJob(vesselId, defaultSettings()), createdAt });
+
+  it('finds a saved vessel by the name as it is being typed', () => {
+    expect(names(findVessels(fleet, [], 'star'))).toEqual(['STAR 10', 'STAR 12', 'M/T Black Star']);
+    // Case, spaces and punctuation do not matter; the exact name comes first.
+    expect(names(findVessels(fleet, [], 'star-12'))).toEqual(['STAR 12']);
+    expect(names(findVessels(fleet, [], 'mt black'))).toEqual(['M/T Black Star']);
+    expect(names(findVessels(fleet, [], '9321'))).toEqual(['STAR 10']);
+    expect(findVessels(fleet, [], 'nord')).toEqual([]);
+  });
+
+  it('nothing typed: the vessels gauged most recently come first', () => {
+    const jobs = [jobAt('d', 100), jobAt('c', 300), jobAt('d', 200)];
+    expect(names(findVessels(fleet, jobs, '  '))).toEqual(['STAR 12', 'AZOV', 'M/T Black Star', 'STAR 10']);
+  });
+
+  it('knows whether a typed name is already in the database', () => {
+    expect(vesselNamed(fleet, ' star 10 ')?.id).toBe('a');
+    expect(vesselNamed(fleet, 'STAR 1')).toBeNull();
+    expect(vesselNamed(fleet, '')).toBeNull();
+  });
+
+  it('a reference height typed while gauging is kept for the vessel: the next job finds it', () => {
+    const first = jobAt('a', 1);
+    first.ship.final.readings['a-1p'] = { ...emptyReading(), ull: ['2.000', '2.000'] };
+    const saved = withTankRh(fleet[0], 'a-1p', '15.250');
+    expect(saved.tanks.map((d) => d.rh)).toEqual(['15.250', '']);
+    expect(deriveJob(first, saved).final.tanks['a-1p'].innage).toBe(13.25);
+    // A later job on her has nothing gauged yet, and already knows the height.
+    expect(deriveJob(jobAt('a', 2), saved).defs.find((d) => d.id === 'a-1p')?.rh).toBe(15.25);
+    // A tank taken out of the layout keeps its own figure.
+    const cut: Vessel = { ...fleet[0], tanks: [fleet[0].tanks[0]], removed: [fleet[0].tanks[1]] };
+    expect(withTankRh(cut, 'a-1s', '9.5').removed?.[0].rh).toBe('9.5');
+  });
+});
+
+describe('vessel lock', () => {
+  it('opens with the password it was made with, and with nothing else', async () => {
+    const lock = await makeLock('batumi-25');
+    expect(await opensLock(lock, 'batumi-25')).toBe(true);
+    expect(await opensLock(lock, 'Batumi-25')).toBe(false);
+    expect(await opensLock(lock, '')).toBe(false);
+    // Only a salted hash is kept: the same password gives a different record each time.
+    expect(JSON.stringify(lock)).not.toContain('batumi');
+    expect((await makeLock('batumi-25')).hash).not.toBe(lock.hash);
+  });
+
+  it('is kept with the settings and in a backup file; a damaged lock counts as none', async () => {
+    const lock = await makeLock('1234');
+    const s = normalizeStore({ v: 2, vessels: [], jobs: [], settings: { vesselLock: lock } });
+    expect(s.settings.vesselLock).toEqual(lock);
+    expect(parseBackup(JSON.stringify(s)).settings.vesselLock).toEqual(lock);
+    // A record that could never be opened must not shut editing for good.
+    expect(normalizeStore({ settings: { vesselLock: { salt: 'zz', hash: 5 } } }).settings.vesselLock).toBeNull();
+    expect(normalizeStore({}).settings.vesselLock).toBeNull();
   });
 });
 

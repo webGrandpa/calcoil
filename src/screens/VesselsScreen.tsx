@@ -5,6 +5,7 @@ import { goBack, navigate } from '../app/router';
 import type { Route } from '../app/router';
 import { bad, num, relayoutVessel } from '../app/store';
 import type { Vessel } from '../app/store';
+import { findVessels } from '../app/vessels';
 import { tankCode } from '../core/ship';
 import { AppBar } from '../ui/AppBar';
 import { Field } from '../ui/Field';
@@ -12,26 +13,35 @@ import { PlusIcon } from '../ui/Icons';
 import { Segmented } from '../ui/Segmented';
 import { MissingScreen } from './JobScreen';
 import { makeVessel, Stepper } from './JobsScreen';
+import { UnlockSheet } from './UnlockSheet';
 
 export function VesselsScreen() {
-  const { store, update, at, st } = useApp();
-  const vessels = [...store.vessels].sort((a, b) => a.name.localeCompare(b.name));
+  const { store, update, at, st, vesselsOpen } = useApp();
+  const [query, setQuery] = useState('');
+  const [asking, setAsking] = useState(false);
+  // A short list needs no search box; a database of vessels does.
+  const searchable = store.vessels.length > 5;
+  const vessels =
+    searchable && query.trim() !== '' ? findVessels(store.vessels, store.jobs, query) : [...store.vessels].sort((a, b) => a.name.localeCompare(b.name));
 
   const add = () => {
     const v = makeVessel('', 6, false, true);
     update((s) => ({ ...s, vessels: [...s.vessels, v] }));
     navigate({ name: 'vessel', id: v.id });
   };
+  // A vessel added here opens as an empty card to fill in, which is editing the database.
+  const addOrAsk = () => (vesselsOpen ? add() : setAsking(true));
 
   return (
     <>
       <AppBar large title={st('vesselsTitle')} sub={at('vesselsSub')} />
       <main className="screen-body">
-        {vessels.length === 0 ? (
+        {searchable && <Field mode="text" label={at('vesselSearch')} value={query} onChange={setQuery} />}
+        {store.vessels.length === 0 ? (
           <section className="card empty">
             <h2 className="card-title">{at('vesselsEmptyTitle')}</h2>
             <p className="msg">{st('setupHint')}</p>
-            <button type="button" className="btn-primary" onClick={add}>
+            <button type="button" className="btn-primary" onClick={addOrAsk}>
               {st('vesselAdd')}
             </button>
           </section>
@@ -56,20 +66,24 @@ export function VesselsScreen() {
             })}
           </ul>
         )}
+        {store.vessels.length > 0 && vessels.length === 0 && <p className="msg">{at('vesselNone')}</p>}
       </main>
-      {vessels.length > 0 && (
-        <button type="button" className="fab" onClick={add}>
+      {store.vessels.length > 0 && (
+        <button type="button" className="fab" onClick={addOrAsk}>
           <PlusIcon />
           <span>{st('vesselNew')}</span>
         </button>
       )}
+      <UnlockSheet open={asking} onClose={() => setAsking(false)} onOpened={add} />
     </>
   );
 }
 
 export function VesselScreen({ route, id }: { route: Route; id: string }) {
-  const { store, update, at, st } = useApp();
+  const { store, update, at, st, vesselsOpen, lockVessels } = useApp();
   const [confirm, setConfirm] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const hasLock = store.settings.vesselLock !== null;
   const v = store.vessels.find((x) => x.id === id);
   if (!v) return <MissingScreen route={route} />;
   const jobs = store.jobs.filter((j) => j.vesselId === id).length;
@@ -84,6 +98,17 @@ export function VesselScreen({ route, id }: { route: Route; id: string }) {
     <>
       <AppBar title={v.name || at('unnamed')} sub={st('vesselEdit')} onBack={() => goBack(route)} backLabel={at('back')} />
       <main className="screen-body" onKeyDown={enterToNext}>
+        {hasLock && (
+          <div className={`lock-row ${vesselsOpen ? 'is-open' : ''}`}>
+            <span>{at(vesselsOpen ? 'vesselOpenNow' : 'vesselLocked')}</span>
+            <button type="button" className="btn-ghost btn-ghost--inline" onClick={vesselsOpen ? lockVessels : () => setAsking(true)}>
+              {at(vesselsOpen ? 'vesselLockBtn' : 'vesselEditBtn')}
+            </button>
+          </div>
+        )}
+        {/* Locked, the card is for reading: a disabled fieldset switches off every box and button in it. */}
+        <fieldset className="plain-set" disabled={!vesselsOpen}>
+        <div className="stack">
         <section className="card">
           <Field mode="text" label={st('vName')} value={v.name} onChange={(name) => set((x) => ({ ...x, name }))} />
           <Field label="IMO" value={v.imo} onChange={(imo) => set((x) => ({ ...x, imo }))} />
@@ -165,7 +190,10 @@ export function VesselScreen({ route, id }: { route: Route; id: string }) {
             </button>
           )}
         </div>
+        </div>
+        </fieldset>
       </main>
+      <UnlockSheet open={asking} onClose={() => setAsking(false)} />
     </>
   );
 }

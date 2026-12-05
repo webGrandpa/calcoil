@@ -99,10 +99,25 @@ export function averageUllage(readings: number[]): UllageResult {
   return { value: mean(mid), rule: 'ok', spreadMm: spread(mid) };
 }
 
-/** Number of temperature levels by liquid depth (API MPMS 7 / 17.2): ≤3 m → 1, ≤6 m → 2, deeper → 3. */
-export function tempLevels(innage: number | null): 1 | 2 | 3 {
-  if (innage === null || !Number.isFinite(innage) || innage <= 3) return 1;
-  return innage <= 6 ? 2 : 3;
+/**
+ * Temperature levels worth taking for a liquid depth: one reading at the middle of the liquid is the
+ * terminal's practice; deeper than 3 m three levels (upper, middle, lower) give a better average.
+ * Advice for the screen only — a single reading is never flagged, there or in the report.
+ */
+export function tempLevels(innage: number | null): 1 | 3 {
+  return innage === null || !Number.isFinite(innage) || innage <= 3 ? 1 : 3;
+}
+
+/**
+ * How far below the gauging point to lower the thermometer, m, one figure per temperature level.
+ * At that point the liquid lies between the observed ullage and the reference height; each level is
+ * the middle of an equal slice of it. One level is the middle of the liquid, (RH + ullage) / 2;
+ * three are the middles of the upper, middle and lower thirds.
+ */
+export function tempDepths(rh: number, ullage: number | null, levels: number): number[] | null {
+  if (ullage === null || !Number.isFinite(rh) || !Number.isFinite(ullage) || ullage < 0 || rh <= ullage || levels < 1) return null;
+  const column = rh - ullage;
+  return Array.from({ length: levels }, (_, i) => round(ullage + (column * (2 * i + 1)) / (2 * levels), 2));
 }
 
 /** Linear interpolation between two lines of the ship's table. */
@@ -154,7 +169,6 @@ export type ShipNoteCode =
   | 'waterOverLiquid'
   | 'fwOverTov'
   | 'tovExtrapolated'
-  | 'tempsFew'
   | 'tempsSpread'
   | 'noUllage'
   | 'noTov'
@@ -177,7 +191,8 @@ export interface TankEval {
   fw: number;
   gov: number | null;
   temp: number | null;
-  tempsNeeded: 1 | 2 | 3;
+  /** Temperature levels worth taking at this depth: advice, never a requirement. */
+  tempsAdvised: 1 | 3;
   /** Enough data to compute volume and mass. */
   ready: boolean;
   /** Anything entered at all. */
@@ -194,7 +209,7 @@ export function evaluateTank(def: ShipTankDef, r: TankReading | undefined): Tank
     fw: 0,
     gov: null,
     temp: null,
-    tempsNeeded: 1,
+    tempsAdvised: 1,
     ready: false,
     touched: false,
     notes: [],
@@ -238,9 +253,8 @@ export function evaluateTank(def: ShipTankDef, r: TankReading | undefined): Tank
   const gov = tov === null ? null : Math.max(0, tov - fw);
 
   const temps = r.temps.filter((x) => Number.isFinite(x));
-  const tempsNeeded = tempLevels(innage);
+  const tempsAdvised = tempLevels(innage);
   const temp = temps.length ? temps.reduce((s, x) => s + x, 0) / temps.length : null;
-  if (temps.length > 0 && temps.length < tempsNeeded) notes.push({ code: 'tempsFew', params: { n: tempsNeeded } });
   if (temps.length > 1 && Math.max(...temps) - Math.min(...temps) > 1) notes.push({ code: 'tempsSpread' });
 
   if (r.tovMode === 'table' && ullage.value === null) notes.push({ code: 'noUllage' });
@@ -256,7 +270,7 @@ export function evaluateTank(def: ShipTankDef, r: TankReading | undefined): Tank
     fw,
     gov,
     temp,
-    tempsNeeded,
+    tempsAdvised,
     ready: tov !== null && temp !== null,
     touched,
     notes,

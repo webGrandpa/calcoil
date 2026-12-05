@@ -7,6 +7,7 @@ import type { ST } from '../ship/strings';
 import { applyTheme } from '../theme';
 import { deriveJob } from './derive';
 import type { JobView } from './derive';
+import { opensLock, VESSEL_EDIT_MINUTES } from './lock';
 import { makeAT } from './strings';
 import type { AT } from './strings';
 import { loadStore, STORE_KEY, storedText, storeFromText, writeStore } from './store';
@@ -17,6 +18,11 @@ interface Ctx {
   update: (fn: (s: Store) => Store) => void;
   /** The last save was refused by the phone: what is typed now is not being kept. */
   saveFailed: boolean;
+  /** Saved vessels may be changed: no password is set, or it was typed a short while ago. */
+  vesselsOpen: boolean;
+  /** Tries the password on the vessel lock; true when it opened editing. */
+  unlockVessels: (password: string) => Promise<boolean>;
+  lockVessels: () => void;
   lang: Lang;
   /** Calculator / density strings. */
   t: T;
@@ -80,6 +86,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Editing saved vessels behind a password: typing it opens editing for a while, in this window only.
+  // Nothing about it is stored, so closing the app locks again.
+  const lock = store.settings.vesselLock;
+  const [unlocked, setUnlocked] = useState(false);
+  const openUntil = useRef(0);
+  const lockVessels = useCallback(() => {
+    openUntil.current = 0;
+    setUnlocked(false);
+  }, []);
+  const unlockVessels = useCallback(
+    async (password: string) => {
+      if (lock && !(await opensLock(lock, password))) return false;
+      openUntil.current = Date.now() + VESSEL_EDIT_MINUTES * 60_000;
+      setUnlocked(true);
+      return true;
+    },
+    [lock],
+  );
+  useEffect(() => {
+    if (!unlocked) return;
+    // A timer alone is not enough: it does not run while the phone sleeps, so the time is checked again on return.
+    const check = () => {
+      if (Date.now() >= openUntil.current) lockVessels();
+    };
+    const timer = window.setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [unlocked, lockVessels]);
+  const vesselsOpen = !lock || unlocked;
+
   // Once there is work worth keeping, ask the browser not to clear it when the phone runs short of space.
   const hasWork = store.vessels.length + store.jobs.length > 0;
   useEffect(() => {
@@ -100,8 +139,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [store.settings.theme]);
 
   const value = useMemo<Ctx>(
-    () => ({ store, update, saveFailed, lang, t: makeT(lang), st: makeST(lang), at: makeAT(lang) }),
-    [store, update, saveFailed, lang],
+    () => ({ store, update, saveFailed, vesselsOpen, unlockVessels, lockVessels, lang, t: makeT(lang), st: makeST(lang), at: makeAT(lang) }),
+    [store, update, saveFailed, vesselsOpen, unlockVessels, lockVessels, lang],
   );
   return (
     <AppCtx.Provider value={value}>
@@ -121,6 +160,8 @@ export interface JobCtx {
   vessel: Vessel;
   view: JobView;
   setJob: (fn: (j: Job) => Job) => void;
+  /** Changes the vessel's own record: every job on her sees it. */
+  setVessel: (fn: (v: Vessel) => Vessel) => void;
 }
 
 /** The job, its vessel and everything computed from them; null when either is gone. */
@@ -133,6 +174,11 @@ export function useJob(id: string): JobCtx | null {
     (fn: (j: Job) => Job) => update((s) => ({ ...s, jobs: s.jobs.map((j) => (j.id === id ? fn(j) : j)) })),
     [update, id],
   );
+  const vesselId = job?.vesselId;
+  const setVessel = useCallback(
+    (fn: (v: Vessel) => Vessel) => update((s) => ({ ...s, vessels: s.vessels.map((v) => (v.id === vesselId ? fn(v) : v)) })),
+    [update, vesselId],
+  );
   if (!job || !vessel || !view) return null;
-  return { job, vessel, view, setJob };
+  return { job, vessel, view, setJob, setVessel };
 }

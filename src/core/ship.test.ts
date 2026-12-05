@@ -8,6 +8,7 @@ import {
   interpolate,
   shipShore,
   tankCode,
+  tempDepths,
   tempLevels,
   transferred,
 } from './ship';
@@ -89,8 +90,19 @@ describe('levels, tables', () => {
   it('temperature levels by liquid depth', () => {
     expect(tempLevels(2.9)).toBe(1);
     expect(tempLevels(3)).toBe(1);
-    expect(tempLevels(4.5)).toBe(2);
+    expect(tempLevels(4.5)).toBe(3);
     expect(tempLevels(12)).toBe(3);
+    expect(tempLevels(null)).toBe(1);
+  });
+  it('thermometer depth: the middle of the liquid is (RH + ullage) / 2 below the gauging point', () => {
+    expect(tempDepths(10.25, 0.59, 1)).toEqual([5.42]);
+    // Three levels: the middles of the upper, middle and lower thirds of the liquid.
+    expect(tempDepths(12, 3, 3)).toEqual([4.5, 7.5, 10.5]);
+    expect(tempDepths(12, 4, 2)).toEqual([6, 10]);
+    // Nothing to show without both figures, or when the ullage is not above the bottom.
+    expect(tempDepths(NaN, 0.59, 1)).toBeNull();
+    expect(tempDepths(10.25, null, 1)).toBeNull();
+    expect(tempDepths(10.25, 10.25, 1)).toBeNull();
   });
   it('interpolates between two table lines and flags extrapolation', () => {
     expect(interpolate(2.345, 2.34, 10120.4, 2.35, 10105.2)?.value).toBeCloseTo(10112.8, 6);
@@ -127,12 +139,21 @@ describe('one tank', () => {
     expect(ev.tov).toBeCloseTo(10105.2 - 0.3 * 15.2, 6);
     expect(ev.gov).toBeCloseTo(ev.tov! - 3.2, 9);
     expect(ev.temp).toBeCloseTo(28.6, 9);
-    expect(ev.tempsNeeded).toBe(3);
+    expect(ev.tempsAdvised).toBe(3);
     expect(ev.ready).toBe(true);
     expect(ev.notes).toHaveLength(0);
   });
 
-  it('flags ORH, too few temperatures, water above the liquid', () => {
+  it('one temperature at the middle is never flagged, however deep the liquid', () => {
+    const ev = evaluateTank(def, reading({ ullages: [2.35, 2.35], tovMode: 'direct', tov: 10000, temps: [28.6] }));
+    expect(ev.tempsAdvised).toBe(3);
+    expect(ev.temp).toBe(28.6);
+    expect(ev.ready).toBe(true);
+    // Nothing for the tank screen to warn about, and so nothing for the report's remarks.
+    expect(ev.notes).toHaveLength(0);
+  });
+
+  it('flags ORH and water above the liquid', () => {
     const ev = evaluateTank(
       def,
       reading({
@@ -147,7 +168,6 @@ describe('one tank', () => {
     const codes = ev.notes.map((x) => x.code);
     expect(codes).toContain('orhDiff');
     expect(codes).toContain('waterOverLiquid');
-    expect(codes).not.toContain('tempsFew'); // 0.75 m of liquid → one level is enough
   });
 
   it('an empty tank counts as zero and needs nothing else', () => {

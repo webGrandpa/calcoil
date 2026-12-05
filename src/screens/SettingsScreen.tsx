@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { downloadBackup, downloadUnreadable } from '../app/backup';
 import { useApp } from '../app/context';
+import { canLock, makeLock, MIN_PASSWORD, opensLock } from '../app/lock';
 import { checkNow } from '../app/pwa';
 import type { CheckResult } from '../app/pwa';
 import { dropUnreadable, parseBackup, unreadableData } from '../app/store';
 import { dateTimeOf } from '../app/format';
-import type { Settings } from '../app/store';
+import type { Settings, VesselLock } from '../app/store';
+import type { AKey } from '../app/strings';
 import { STANDARDS } from '../core/calc';
 import type { Standard } from '../core/calc';
 import { LANGS, stdShort } from '../i18n';
@@ -17,6 +20,85 @@ import { Segmented } from '../ui/Segmented';
 import { ChoiceList } from '../ui/Sheet';
 
 type ReportDefaults = Settings['report'];
+
+/** The password on editing saved vessels: set it, change it, take it off. */
+function LockCard() {
+  const { store, update, at, lockVessels } = useApp();
+  const lock = store.settings.vesselLock;
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ key: AKey; bad: boolean } | null>(null);
+
+  const store_ = (vesselLock: VesselLock | null) => update((x) => ({ ...x, settings: { ...x.settings, vesselLock } }));
+  const clear = () => {
+    setCurrent('');
+    setNext('');
+    setAgain('');
+  };
+  /** Runs one change with the buttons held, after the current password (when there is one) proved right. */
+  const guarded = async (change: () => Promise<AKey>) => {
+    if (!canLock()) return setMsg({ key: 'lockUnavailable', bad: true });
+    setBusy(true);
+    try {
+      if (lock && !(await opensLock(lock, current))) return setMsg({ key: 'lockWrong', bad: true });
+      const done = await change();
+      clear();
+      setMsg({ key: done, bad: false });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    if (next.length < MIN_PASSWORD) return setMsg({ key: 'lockShort', bad: true });
+    if (next !== again) return setMsg({ key: 'lockMismatch', bad: true });
+    void guarded(async () => {
+      store_(await makeLock(next));
+      // Whoever sets the password hands the phone on locked, and sees at once that it holds.
+      lockVessels();
+      return 'lockSaved';
+    });
+  };
+  const remove = () =>
+    void guarded(async () => {
+      store_(null);
+      return 'lockRemoved';
+    });
+
+  return (
+    <section className="card" aria-labelledby="h-lock">
+      <h2 id="h-lock" className="card-title">
+        {at('lockTitle')}
+      </h2>
+      <p className="field-hint">{at(lock ? 'lockOnHint' : 'lockOffHint')}</p>
+      <form className="sheet-form" onSubmit={save}>
+        {lock && <Field mode="password" label={at('lockCurrent')} value={current} onChange={setCurrent} />}
+        <div className="two-col two-col--end">
+          <Field mode="password" autoComplete="new-password" label={at('lockNew')} value={next} onChange={setNext} />
+          <Field mode="password" autoComplete="new-password" label={at('lockRepeat')} value={again} onChange={setAgain} />
+        </div>
+        <div className="report-actions">
+          <button type="submit" className="btn-ghost" disabled={busy || next === ''}>
+            {at(lock ? 'lockChange' : 'lockSet')}
+          </button>
+          {lock && (
+            <button type="button" className="btn-ghost" disabled={busy || current === ''} onClick={remove}>
+              {at('lockRemove')}
+            </button>
+          )}
+        </div>
+      </form>
+      {msg && (
+        <p className={`msg ${msg.bad ? 'msg--err' : ''}`} role={msg.bad ? 'alert' : 'status'}>
+          {at(msg.key, { n: MIN_PASSWORD })}
+        </p>
+      )}
+      <p className="field-hint">{at('lockNote')}</p>
+    </section>
+  );
+}
 
 export function SettingsScreen() {
   const { store, update, t, st, at } = useApp();
@@ -117,6 +199,8 @@ export function SettingsScreen() {
           {rf('sea', st('rSea'))}
           {rf('emailTo', st('rTo'), 'email')}
         </section>
+
+        <LockCard />
 
         <section className="card" aria-labelledby="h-data">
           <h2 id="h-data" className="card-title">

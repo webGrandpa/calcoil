@@ -38,7 +38,7 @@ export function StageScreen({ route, id, stage }: { route: Route; id: string; st
 
   const trim = ev.trim;
   const trimText =
-    trim === null ? '—' : Math.abs(trim) < 0.0005 ? st('evenKeel') : st(trim > 0 ? 'trimStern' : 'trimHead', { v: fx(lang, Math.abs(trim), 2) });
+    trim === null ? st('trimAuto') : Math.abs(trim) < 0.0005 ? st('evenKeel') : st(trim > 0 ? 'trimStern' : 'trimHead', { v: fx(lang, Math.abs(trim), 2) });
 
   return (
     <>
@@ -71,16 +71,17 @@ export function StageScreen({ route, id, stage }: { route: Route; id: string; st
           <h2 id="h-draft" className="card-title">
             {at('draftTitle')}
           </h2>
+          <p className="field-hint">{at('draftHint')}</p>
           <div className="two-col">
-            <Field label={st('draftF')} value={sd.draftF} onChange={(draftF) => set({ draftF })} unit={st('m')} invalid={bad(sd.draftF)} />
-            <Field label={st('draftA')} value={sd.draftA} onChange={(draftA) => set({ draftA })} unit={st('m')} invalid={bad(sd.draftA)} />
+            <Field label={st('draftF')} value={sd.draftF} onChange={(draftF) => set({ draftF })} unit={st('m')} placeholder="0.00" invalid={bad(sd.draftF)} />
+            <Field label={st('draftA')} value={sd.draftA} onChange={(draftA) => set({ draftA })} unit={st('m')} placeholder="0.00" invalid={bad(sd.draftA)} />
           </div>
-          <p className="trim-line">
+          <p className={`trim-line ${trim === null ? 'is-auto' : ''}`}>
             <span>{st('trim')}</span>
             <strong>{trimText}</strong>
           </p>
           <div className="list-row">
-            <Field label={st('listDeg')} value={sd.listDeg} onChange={(listDeg) => set({ listDeg })} invalid={bad(sd.listDeg)} />
+            <Field label={st('listDeg')} value={sd.listDeg} onChange={(listDeg) => set({ listDeg })} placeholder="0" invalid={bad(sd.listDeg)} />
             <Segmented<'P' | 'S'>
               label={st('listSide')}
               value={sd.listSide}
@@ -91,6 +92,7 @@ export function StageScreen({ route, id, stage }: { route: Route; id: string; st
               ]}
             />
           </div>
+          <p className="field-hint">{at('listHint')}</p>
         </section>
 
         <section className="plan-wrap" aria-labelledby="h-plan">

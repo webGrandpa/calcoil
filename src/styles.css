@@ -333,6 +333,60 @@ button:disabled {
   padding-top: 4px;
 }
 
+/* A group that can be switched off as a whole (a locked vessel card) without drawing a box of its own. */
+.plain-set {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plain-set > .stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Locked: the figures stay as readable as before, only the controls stop answering. */
+.plain-set:disabled input {
+  opacity: 1;
+  color: var(--ink);
+  -webkit-text-fill-color: currentColor;
+}
+
+.plain-set:disabled .stepper-btn,
+.plain-set:disabled .seg-opt:not([aria-checked='true']) {
+  opacity: 0.4;
+}
+
+.lock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.lock-row.is-open {
+  background: var(--signal-soft);
+  color: var(--ink);
+}
+
+.lock-row .btn-ghost {
+  flex: none;
+  background: var(--card);
+}
+
+.sheet-form {
+  display: grid;
+  gap: 18px;
+}
+
 .tabbar {
   position: fixed;
   bottom: 0;
@@ -1025,6 +1079,7 @@ button:disabled {
 .tab-lines {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
   gap: 10px 12px;
 }
 
@@ -1290,8 +1345,18 @@ button:disabled {
 }
 
 .kv-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
   font-size: 18px;
   font-weight: 600;
+}
+
+/* "Change" beside a figure that is normally left alone (a vessel's table height). */
+.kv-edit {
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .kv-list {
@@ -1345,6 +1410,12 @@ button:disabled {
   font-weight: 600;
 }
 
+/* Nothing typed yet: the line says it fills itself in, and must not read as a value. */
+.trim-line.is-auto strong {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .reading-line small {
   flex-basis: 100%;
   color: var(--muted);
@@ -1353,6 +1424,30 @@ button:disabled {
 
 .reading-line.is-ok {
   background: var(--stbd-soft);
+}
+
+/* The ship's trim and list, repeated where the correction for them is looked up. */
+.ship-now {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+  font-size: 15px;
+}
+
+.ship-now dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ship-now dd {
+  color: var(--ink-2);
+}
+
+.ship-now strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .derived {
@@ -2034,26 +2129,18 @@ button:disabled {
 /* ==================================================================
    Tank screen
    ================================================================== */
-.ts-result {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+/* The tank's figures in the order they are worked out, the weight last and largest. */
+.kv-list--result dd {
+  flex: none;
 }
 
-@media (max-width: 400px) {
-  .ts-result {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.ts-result dt {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.ts-result dd {
-  font-size: 17px;
+.kv-list--result .is-main dt {
+  color: var(--ink);
   font-weight: 600;
+}
+
+.kv-list--result .is-main dd {
+  font-size: 19px;
 }
 
 .card--result {

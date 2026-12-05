@@ -197,12 +197,20 @@ export interface Job {
 
 /* ------------------------------------------------------------------ settings, calculator */
 
+/** The password on editing saved vessels, kept as a salted hash (hex); see lock.ts. */
+export interface VesselLock {
+  salt: string;
+  hash: string;
+}
+
 export interface Settings {
   lang: Lang;
   theme: ThemePref;
   standard: Standard;
   mass: 'vac' | 'air';
   report: Omit<ReportFields, 'chiefOfficer'>;
+  /** Set: a saved vessel is changed or deleted only after the password is typed. */
+  vesselLock: VesselLock | null;
 }
 
 export interface CalcTankDraft {
@@ -234,6 +242,7 @@ export const defaultSettings = (): Settings => ({
   standard: 'api2004',
   mass: 'air',
   report: { location: 'BATUMI OIL TERMINAL', port: 'BATUMI, GEORGIA', terminalRep: '', surveyor: '', emailTo: '', sea: 'CALM' },
+  vesselLock: null,
 });
 
 export const defaultCalc = (): CalcDraft => ({
@@ -415,6 +424,14 @@ function normShoreTank(x: unknown): ShoreTankDraft {
   };
 }
 
+const HEX = /^(?:[0-9a-f]{2})+$/;
+
+/** A lock that cannot be checked (half a record, edited by hand) would shut editing for good: it counts as none. */
+function normLock(x: unknown): VesselLock | null {
+  const o = obj(x);
+  return typeof o.salt === 'string' && typeof o.hash === 'string' && HEX.test(o.salt) && HEX.test(o.hash) ? { salt: o.salt, hash: o.hash } : null;
+}
+
 function normSettings(x: unknown): Settings {
   const o = obj(x);
   const d = defaultSettings();
@@ -432,6 +449,7 @@ function normSettings(x: unknown): Settings {
       emailTo: str(rep.emailTo, d.report.emailTo),
       sea: str(rep.sea, d.report.sea),
     },
+    vesselLock: normLock(o.vesselLock),
   };
 }
 

@@ -6,8 +6,9 @@ import { fx, stageName } from '../app/format';
 import { navigate } from '../app/router';
 import { generateTanks } from '../core/ship';
 import type { Op } from '../core/ship';
-import { newId, newJob, today } from '../app/store';
+import { newId, newJob, num, today } from '../app/store';
 import type { Job, Vessel } from '../app/store';
+import { findVessels, vesselNamed } from '../app/vessels';
 import { AppBar } from '../ui/AppBar';
 import { Field } from '../ui/Field';
 import { PlusIcon } from '../ui/Icons';
@@ -97,9 +98,13 @@ function JobCard({ job, vessel }: { job: Job; vessel: Vessel | undefined }) {
   );
 }
 
+/** How many saved vessels the new-job sheet lists at once; the rest are found by typing. */
+const VESSELS_SHOWN = 5;
+
 function NewJobSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { store, update, at, st, t } = useApp();
-  const [vesselId, setVesselId] = useState<string>('');
+  // What was tapped in the list: a vessel's id, 'new', or nothing yet.
+  const [picked, setPicked] = useState<string>('');
   const [op, setOp] = useState<Op>('load');
   const [grade, setGrade] = useState('');
   const [berth, setBerth] = useState('');
@@ -117,12 +122,35 @@ function NewJobSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     onClose();
   };
 
+  // The name box is the search: a saved vessel comes up with her tanks and heights, a name the
+  // database does not know becomes a new vessel.
+  const typed = vName.trim() !== '';
   const hasVessels = store.vessels.length > 0;
-  const chosen = vesselId || (hasVessels ? store.vessels[0].id : 'new');
-  const isNew = chosen === 'new';
-  const canCreate = !isNew || vName.trim() !== '';
+  const found = useMemo(() => findVessels(store.vessels, store.jobs, vName), [store.vessels, store.jobs, vName]);
+  const shown = found.slice(0, VESSELS_SHOWN);
+  const exact = vesselNamed(store.vessels, vName);
+  const canBeNew = typed && !exact;
+  const chosen =
+    picked === 'new' && canBeNew
+      ? 'new'
+      : shown.some((v) => v.id === picked)
+        ? picked
+        : exact
+          ? exact.id
+          : typed && found.length === 0
+            ? 'new'
+            : '';
+  const isNew = chosen === 'new' || !hasVessels;
+  const canCreate = isNew ? typed : chosen !== '';
+  const about = (v: Vessel) => {
+    const rhOk = v.tanks.filter((x) => Number.isFinite(num(x.rh))).length;
+    return [v.imo && `IMO ${v.imo}`, at('tanksCount', { n: v.tanks.length }), rhOk === v.tanks.length ? at('rhAll') : at('rhSome', { m: rhOk, n: v.tanks.length })]
+      .filter(Boolean)
+      .join(' · ');
+  };
 
   const create = () => {
+    if (!canCreate) return;
     let vid = chosen;
     let vessel: Vessel | null = null;
     if (isNew) {
@@ -133,25 +161,30 @@ function NewJobSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     update((s) => ({ ...s, vessels: vessel ? [...s.vessels, vessel] : s.vessels, jobs: [...s.jobs, job] }));
     close();
     setVName('');
+    setPicked('');
     setGrade('');
     navigate({ name: 'job', id: job.id });
   };
 
   return (
     <Sheet open={open} title={at('newJob')} closeLabel={t('close')} onClose={close}>
-      <ChoiceList<string>
-        name="vessel"
-        legend={st('vesselRow')}
-        value={chosen}
-        onChange={setVesselId}
-        options={[
-          ...store.vessels.map((v) => ({ value: v.id, label: v.name || at('unnamed'), desc: at('tanksCount', { n: v.tanks.length }) })),
-          { value: 'new', label: `+ ${st('vesselNew')}` },
-        ]}
-      />
+      <Field mode="text" label={st('vName')} value={vName} onChange={setVName} hint={at(hasVessels ? 'vesselFindHint' : 'vesselFirstHint')} />
+      {(shown.length > 0 || canBeNew) && hasVessels && (
+        <ChoiceList<string>
+          name="vessel"
+          legend={typed ? (shown.length > 0 ? at('vesselFound') : undefined) : at('vesselRecent')}
+          value={chosen}
+          onChange={setPicked}
+          options={[
+            ...shown.map((v) => ({ value: v.id, label: v.name || at('unnamed'), desc: about(v) })),
+            ...(canBeNew ? [{ value: 'new', label: `+ ${at('vesselNewNamed', { name: vName.trim() })}` }] : []),
+          ]}
+        />
+      )}
+      {found.length > shown.length && <p className="field-hint">{at('vesselMore', { n: found.length - shown.length })}</p>}
       {isNew && (
         <div className="inset">
-          <Field mode="text" label={st('vName')} value={vName} onChange={setVName} />
+          {hasVessels && <p className="field-hint">{at('vesselNewHint')}</p>}
           <div className="two-col two-col--end">
             <Stepper label={st('vPairs')} value={pairs} onChange={setPairs} />
             <Segmented<'y' | 'n'>
