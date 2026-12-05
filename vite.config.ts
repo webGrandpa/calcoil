@@ -10,6 +10,12 @@ const define = {
   __APP_COMMIT__: JSON.stringify((process.env.GITHUB_SHA ?? '').slice(0, 7)),
 };
 
+/**
+ * Phones on board are often old. These are the browsers the app has been built for since its first
+ * release (the earlier Vite default); the newer default would drop every iPhone below iOS 16.4.
+ */
+const target = ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'];
+
 /** The single-file build has no service worker: give it a registerSW that does nothing. */
 const pwaStub: Plugin = {
   name: 'pwa-register-stub',
@@ -20,12 +26,13 @@ const pwaStub: Plugin = {
 export default defineConfig(({ mode }) => {
   if (mode === 'single') {
     // One self-contained index.html (for quick sharing / preview); no service worker.
-    return { base: './', define, plugins: [react(), pwaStub, viteSingleFile()], build: { outDir: 'dist-single' } };
+    return { base: './', define, plugins: [react(), pwaStub, viteSingleFile()], build: { outDir: 'dist-single', target } };
   }
   return {
     // Relative base: works at any GitHub Pages path (/<repo>/) or domain root.
     base: './',
     define,
+    build: { target },
     plugins: [
       react(),
       VitePWA({

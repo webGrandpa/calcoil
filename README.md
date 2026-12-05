@@ -24,6 +24,7 @@ Loading Master-ის სამუშაო ინსტრუმენტი (P
 ```bash
 npm install
 npm test            # 91 ტესტი: საკონტროლო მნიშვნელობები, გაზომვის წესები, რაპორტი, მარშრუტები, შენახული მონაცემები
+npm run lint        # კოდის შემოწმება (ESLint)
 npm run dev
 npm run build       # dist/ — PWA (service worker, offline; ახალი ვერსია ფონში იტვირთება და „განახლება“ ზოლით ირთვება)
 npm run build:single  # dist-single/index.html — ერთი ფაილი
