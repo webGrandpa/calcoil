@@ -156,7 +156,8 @@ const ka = {
   basisNote: 'B/L იმავე ბაზაზე, რაც ზემოთ არჩეულია (ვაკუუმი / ჰაერი).',
 
   reportTitle: 'რაპორტი',
-  reportHint: 'Excel იმავე ფორმით, რასაც ახლა აგზავნით, ინგლისურად. ტელეფონზე გაიხსნება Mail ან Gmail.',
+  reportHint:
+    'Excel იმავე ფორმით, რასაც ახლა აგზავნით, ინგლისურად. ტელეფონზე იხსნება გაზიარების ფანჯარა — აირჩიე Mail ან Gmail. სადაც ბრაუზერი ფაილს ვერ გადასცემს, Excel ჩამოიტვირთება და წერილს ხელით მიამაგრებ.',
   rDate: 'თარიღი',
   rBerth: 'ნავმისადგომი',
   rGrade: 'ტვირთი (grade)',
@@ -170,7 +171,12 @@ const ka = {
   rSend: 'მეილით გაგზავნა',
   rDownload: 'Excel',
   rShared: 'რაპორტი გადაეცა მეილს.',
-  rMailto: 'Excel ჩამოიტვირთა — მიამაგრე წერილს, რომელიც გაიხსნა.',
+  rByHand: 'ეს ბრაუზერი ფაილს წერილს თვითონ ვერ ამაგრებს. მიამაგრე ხელით:',
+  rStep1: 'Excel ჩამოიტვირთა:',
+  rStep2: 'გახსენი წერილი და ეს ფაილი მიამაგრე (ჩამოტვირთვების საქაღალდიდან).',
+  rOpenLetter: 'წერილის გახსნა',
+  rAgain: 'ხელახლა ჩამოტვირთვა',
+  rLetter: 'წერილი გაიხსნა. გაგზავნამდე მიამაგრე ჩამოტვირთული Excel.',
   rCancelled: 'გაგზავნა გაუქმდა.',
   rNeed: 'რაპორტისთვის საჭიროა სიმკვრივე და Final ეტაპის გაზომვა.',
 
@@ -346,7 +352,8 @@ const ru: Dict = {
   basisNote: 'B/L в той же базе, что выбрана выше (вакуум / воздух).',
 
   reportTitle: 'Отчёт',
-  reportHint: 'Excel в той же форме, что вы отправляете сейчас, на английском. На телефоне откроется Mail или Gmail.',
+  reportHint:
+    'Excel в той же форме, что вы отправляете сейчас, на английском. На телефоне откроется окно «Поделиться» — выберите Mail или Gmail. Где браузер не может передать файл, Excel скачается, и его нужно прикрепить к письму вручную.',
   rDate: 'Дата',
   rBerth: 'Причал',
   rGrade: 'Груз (grade)',
@@ -360,7 +367,12 @@ const ru: Dict = {
   rSend: 'Отправить по почте',
   rDownload: 'Excel',
   rShared: 'Отчёт передан в почту.',
-  rMailto: 'Excel скачан — прикрепите его к открывшемуся письму.',
+  rByHand: 'Этот браузер не может сам прикрепить файл к письму. Прикрепите вручную:',
+  rStep1: 'Excel скачан:',
+  rStep2: 'Откройте письмо и прикрепите этот файл (из папки загрузок).',
+  rOpenLetter: 'Открыть письмо',
+  rAgain: 'Скачать ещё раз',
+  rLetter: 'Письмо открыто. Перед отправкой прикрепите скачанный Excel.',
   rCancelled: 'Отправка отменена.',
   rNeed: 'Для отчёта нужны плотность и замер этапа Final.',
 
@@ -534,7 +546,8 @@ const en: Dict = {
   basisNote: 'B/L on the same basis as chosen above (vacuum / air).',
 
   reportTitle: 'Report',
-  reportHint: 'Excel in the same layout you send today, in English. On a phone it opens Mail or Gmail.',
+  reportHint:
+    'Excel in the same layout you send today, in English. A phone opens its share window — choose Mail or Gmail. Where the browser cannot pass the file on, the Excel is downloaded and you attach it to the e-mail by hand.',
   rDate: 'Date',
   rBerth: 'Berth',
   rGrade: 'Cargo grade',
@@ -548,7 +561,12 @@ const en: Dict = {
   rSend: 'Send by e-mail',
   rDownload: 'Excel',
   rShared: 'Report handed to your mail app.',
-  rMailto: 'Excel downloaded — attach it to the e-mail that opened.',
+  rByHand: 'This browser cannot attach the file to the e-mail by itself. Attach it by hand:',
+  rStep1: 'Excel downloaded:',
+  rStep2: 'Open the e-mail and attach this file (from your downloads folder).',
+  rOpenLetter: 'Open the e-mail',
+  rAgain: 'Download again',
+  rLetter: 'The e-mail is open. Attach the downloaded Excel before you send it.',
   rCancelled: 'Sending cancelled.',
   rNeed: 'The report needs the density and the Final gauging.',
 

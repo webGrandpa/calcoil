@@ -6,7 +6,7 @@ import { goBack, navigate } from '../app/router';
 import type { Route } from '../app/router';
 import type { ReportFields } from '../app/store';
 import { buildReport, reportFileName, reportSummary } from '../report/ullageReport';
-import { downloadFile, emailReport } from '../report/share';
+import { downloadFile, openLetter, shareReport } from '../report/share';
 import { AppBar } from '../ui/AppBar';
 import { Field } from '../ui/Field';
 import { CheckIcon, FileIcon, MailIcon } from '../ui/Icons';
@@ -15,12 +15,14 @@ import { MissingScreen } from './JobScreen';
 /** Fields that stay the same from one vessel to the next: kept in settings as the defaults for new jobs. */
 const STICKY: (keyof ReportFields)[] = ['location', 'port', 'terminalRep', 'surveyor', 'emailTo', 'sea'];
 
-type Status = '' | 'shared' | 'mailto' | 'cancelled' | 'file' | 'error';
+type Status = '' | 'shared' | 'letter' | 'cancelled' | 'file' | 'error';
 
 export function ReportScreen({ route, id }: { route: Route; id: string }) {
   const { at, st, t, lang, update } = useApp();
   const ctx = useJob(id);
   const [status, setStatus] = useState<Status>('');
+  // The browser would not take the file into a letter: the name of the Excel downloaded for attaching by hand.
+  const [byHand, setByHand] = useState<string | null>(null);
   if (!ctx) return <MissingScreen route={route} />;
   const { job, vessel, view, setJob } = ctx;
   const inp = reportInputOf(job, vessel, view);
@@ -29,8 +31,14 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
   const pr = view.progress;
   const untouched = (['initial', 'final'] as const).reduce((n, s) => n + (pr[s].total - pr[s].measured - pr[s].missing), 0);
 
-  const setField = (k: keyof ReportFields, v: string) => {
+  /** A change to what the report says makes the file already downloaded out of date. */
+  const stale = () => {
     setStatus('');
+    setByHand(null);
+  };
+  const setField = (k: keyof ReportFields, v: string) => {
+    if (k === 'emailTo') setStatus('');
+    else stale();
     setJob((j) => ({ ...j, report: { ...j.report, [k]: v } }));
     if (STICKY.includes(k))
       update((s) => ({ ...s, settings: { ...s.settings, report: { ...s.settings.report, [k]: v } } }));
@@ -44,18 +52,30 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
     try {
       const bytes = buildReport(inp);
       const name = reportFileName(inp.vessel, inp.meta.date);
-      if (how === 'file') {
+      if (how === 'mail') {
+        const res = await shareReport(bytes, name, reportSubject(inp), reportSummary(inp));
+        if (res !== 'unsupported') {
+          setStatus(res);
+          if (res === 'shared') setJob((j) => ({ ...j, sentAt: Date.now() }));
+          return;
+        }
+        // No way to hand the file over: download it and say plainly that it has to be attached by hand.
+        downloadFile(bytes, name);
+        setByHand(name);
+        setStatus('');
+      } else {
         downloadFile(bytes, name);
         setStatus('file');
-        setJob((j) => ({ ...j, sentAt: Date.now() }));
-        return;
       }
-      const res = await emailReport(bytes, name, reportSubject(inp), reportSummary(inp), job.report.emailTo);
-      setStatus(res);
-      if (res !== 'cancelled') setJob((j) => ({ ...j, sentAt: Date.now() }));
+      setJob((j) => ({ ...j, sentAt: Date.now() }));
     } catch {
       setStatus('error');
     }
+  };
+  const letter = () => {
+    if (!inp) return;
+    openLetter(job.report.emailTo, reportSubject(inp), reportSummary(inp));
+    setStatus('letter');
   };
 
   const checks: { ok: boolean; label: string; go: Route }[] = [
@@ -75,7 +95,7 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
 
   const statusText: Record<Exclude<Status, ''>, string> = {
     shared: st('rShared'),
-    mailto: st('rMailto'),
+    letter: st('rLetter'),
     cancelled: st('rCancelled'),
     file: at('rFileDone'),
     error: at('rError'),
@@ -127,10 +147,34 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
             {at('reportFields')}
           </h2>
           <div className="two-col">
-            <Field mode="text" label={st('rDate')} value={job.date} onChange={(date) => setJob((j) => ({ ...j, date }))} />
-            <Field mode="text" label={st('rBerth')} value={job.berth} onChange={(berth) => setJob((j) => ({ ...j, berth }))} />
+            <Field
+              mode="text"
+              label={st('rDate')}
+              value={job.date}
+              onChange={(date) => {
+                stale();
+                setJob((j) => ({ ...j, date }));
+              }}
+            />
+            <Field
+              mode="text"
+              label={st('rBerth')}
+              value={job.berth}
+              onChange={(berth) => {
+                stale();
+                setJob((j) => ({ ...j, berth }));
+              }}
+            />
           </div>
-          <Field mode="text" label={st('rGrade')} value={job.grade} onChange={(grade) => setJob((j) => ({ ...j, grade }))} />
+          <Field
+            mode="text"
+            label={st('rGrade')}
+            value={job.grade}
+            onChange={(grade) => {
+              stale();
+              setJob((j) => ({ ...j, grade }));
+            }}
+          />
           {rf('chiefOfficer', st('rChief'))}
           <div className="two-col">
             {rf('terminalRep', st('rRep'))}
@@ -148,16 +192,38 @@ export function ReportScreen({ route, id }: { route: Route; id: string }) {
           </h2>
           {rf('emailTo', st('rTo'), 'email')}
           {!inp && <p className="msg msg--warn">{st('rNeed')}</p>}
-          <div className="report-actions">
-            <button type="button" className="btn-primary btn-icon" disabled={!inp} onClick={() => send('mail')}>
-              <MailIcon />
-              <span>{st('rSend')}</span>
-            </button>
-            <button type="button" className="btn-ghost btn-icon" disabled={!inp} onClick={() => send('file')}>
-              <FileIcon />
-              <span>{st('rDownload')}</span>
-            </button>
-          </div>
+          {byHand && inp ? (
+            <div className="by-hand" role="status">
+              <p className="by-hand-title">{st('rByHand')}</p>
+              <ol>
+                <li className="is-done">
+                  {st('rStep1')} <strong>{byHand}</strong>
+                </li>
+                <li>{st('rStep2')}</li>
+              </ol>
+              <div className="report-actions">
+                <button type="button" className="btn-primary btn-icon" onClick={letter}>
+                  <MailIcon />
+                  <span>{st('rOpenLetter')}</span>
+                </button>
+                <button type="button" className="btn-ghost btn-icon" onClick={() => send('file')}>
+                  <FileIcon />
+                  <span>{st('rAgain')}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="report-actions">
+              <button type="button" className="btn-primary btn-icon" disabled={!inp} onClick={() => send('mail')}>
+                <MailIcon />
+                <span>{st('rSend')}</span>
+              </button>
+              <button type="button" className="btn-ghost btn-icon" disabled={!inp} onClick={() => send('file')}>
+                <FileIcon />
+                <span>{st('rDownload')}</span>
+              </button>
+            </div>
+          )}
           {status && (
             <p className={`msg ${status === 'error' ? 'msg--err' : ''}`} role="status">
               {statusText[status]}

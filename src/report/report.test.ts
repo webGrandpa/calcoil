@@ -7,6 +7,7 @@ import { buildReport, buildReportSheet, coverageRemarks, reportFileName, reportS
 import type { ReportInput } from './ullageReport';
 import { colName } from './xlsx';
 import type { SheetSpec } from './xlsx';
+import { mailtoUrl } from './share';
 
 let i = 0;
 const defs = generateTanks(2, false, true, [], () => `t${i++}`);
@@ -149,5 +150,20 @@ describe('ullage report', () => {
 
   it('column letters', () => {
     expect([0, 25, 26, 27, 701].map(colName)).toEqual(['A', 'Z', 'AA', 'AB', 'ZZ']);
+  });
+});
+
+describe('the letter opened for a report attached by hand', () => {
+  it('carries the addressees, subject and text, and nothing else', () => {
+    const url = mailtoUrl(' a@port.ge, b@port.ge ', 'Ullage report — TEST 1 — ULSD', 'Line 1\nMT in air: 2068.161 & more');
+    expect(url.startsWith('mailto:a@port.ge,%20b@port.ge?')).toBe(true);
+    const q = new URLSearchParams(url.slice(url.indexOf('?') + 1));
+    expect(q.get('subject')).toBe('Ullage report — TEST 1 — ULSD');
+    expect(q.get('body')).toBe('Line 1\nMT in air: 2068.161 & more');
+    expect([...q.keys()]).toEqual(['subject', 'body']);
+  });
+
+  it('opens without an addressee when none is typed', () => {
+    expect(mailtoUrl('', 'S', 'B')).toBe('mailto:?subject=S&body=B');
   });
 });

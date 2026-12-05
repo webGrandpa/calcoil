@@ -12,28 +12,31 @@ export function downloadFile(bytes: Uint8Array, name: string, type = XLSX) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export type ShareOutcome = 'shared' | 'cancelled' | 'mailto';
+export type ShareOutcome = 'shared' | 'cancelled' | 'unsupported';
 
-export async function emailReport(
-  bytes: Uint8Array,
-  name: string,
-  subject: string,
-  body: string,
-  to: string,
-): Promise<ShareOutcome> {
+/**
+ * Hands the report to the system share window, where the mail app takes the file as an attachment.
+ * 'unsupported' when the browser has no such window or refuses the file: Chrome says yes in canShare()
+ * and still turns a spreadsheet down when asked to share it, so the answer is only known by trying.
+ */
+export async function shareReport(bytes: Uint8Array, name: string, subject: string, body: string): Promise<ShareOutcome> {
   const file = new File([bytes as BlobPart], name, { type: XLSX });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.canShare?.({ files: [file] }) && nav.share) {
-    try {
-      await nav.share({ files: [file], title: subject, text: body });
-      return 'shared';
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
-      // Some browsers refuse files at the last moment; fall through to the mailto route.
-    }
+  if (!nav.share || !nav.canShare?.({ files: [file] })) return 'unsupported';
+  try {
+    await nav.share({ files: [file], title: subject, text: body });
+    return 'shared';
+  } catch (e) {
+    return e instanceof DOMException && e.name === 'AbortError' ? 'cancelled' : 'unsupported';
   }
-  downloadFile(bytes, name);
+}
+
+/** A letter with the addressees, subject and text filled in. A web page cannot put a file into it. */
+export function mailtoUrl(to: string, subject: string, body: string): string {
   const q = `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  window.location.href = `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/gi, ',')}?${q}`;
-  return 'mailto';
+  return `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/gi, ',')}?${q}`;
+}
+
+export function openLetter(to: string, subject: string, body: string) {
+  window.location.href = mailtoUrl(to, subject, body);
 }

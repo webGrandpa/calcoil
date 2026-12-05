@@ -927,6 +927,45 @@ button:disabled {
   flex: 1 1 200px;
 }
 
+/* The browser would not attach the report itself: what was done and what is left to do by hand. */
+.by-hand {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+
+.by-hand-title {
+  font-weight: 600;
+}
+
+.by-hand ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+  list-style: decimal;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.by-hand li::marker {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.by-hand li.is-done::marker {
+  color: var(--stbd);
+}
+
+.by-hand strong {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* ==================================================================
    Inputs
    ================================================================== */
